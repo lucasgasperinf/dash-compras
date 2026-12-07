@@ -2408,6 +2408,155 @@ function parseOCERP(file){
   });
 }
 
+// ── RUPTURA HUB (SiG via Hub de Dados) ───────────────────────────────────
+function RupturaHub(){
+  var [data,setData]=useState(null);
+  var [loading,setLoading]=useState(false);
+  var [err,setErr]=useState(null);
+  var [seg,setSeg]=useState('ativo');
+  var [busca,setBusca]=useState('');
+  var [diasAlvo,setDiasAlvo]=useState(30);
+  var [marcaFilt,setMarcaFilt]=useState([]);
+  var lastRef=useRef(null);
+
+  function fetchHub(){
+    setLoading(true);setErr(null);
+    fetch('/.netlify/functions/hub-ruptura')
+      .then(function(r){return r.json();})
+      .then(function(d){
+        if(d.error){setErr(d.error);}
+        else{setData(d);lastRef.current=new Date();}
+      })
+      .catch(function(e){setErr(e.message);})
+      .finally(function(){setLoading(false);});
+  }
+
+  useEffect(function(){fetchHub();},[]);
+
+  if(loading&&!data)return h('div',{style:{padding:40,textAlign:'center',color:'#7a6575'}},
+    h('div',{style:{fontSize:36,marginBottom:12}},'⏳'),
+    h('p',null,'Buscando ruptura do SiG…')
+  );
+
+  if(err&&!data)return h('div',{style:{padding:40,textAlign:'center'}},
+    h('div',{style:{fontSize:36,marginBottom:12}},'⚠️'),
+    h('p',{style:{color:'#C0392B',fontWeight:600}},err),
+    h('p',{style:{color:'#7a6575',fontSize:12}},'Verifique se HUB_COMPRAS_TOKEN está configurado no Netlify e se o SQL foi rodado no Hub.'),
+    h('button',{className:'btn btn-primary',onClick:fetchHub},'Tentar novamente')
+  );
+
+  var itens=data?data.itens||[]:[];
+  var marcas=useMemo(function(){var s=new Set(itens.map(function(x){return x.marca||'Sem marca';}));return Array.from(s).sort();},[itens]);
+
+  var filtered=useMemo(function(){
+    return itens.filter(function(x){
+      if(seg&&x.segmento!==seg)return false;
+      if(marcaFilt.length>0&&!marcaFilt.includes(x.marca||'Sem marca'))return false;
+      if(busca){var b=norm(busca);return norm(x.descricao).includes(b)||norm(x.codigo).includes(b)||(x.marca&&norm(x.marca).includes(b));}
+      return true;
+    });
+  },[itens,seg,busca,marcaFilt]);
+
+  var SEG=[
+    {v:'ativo',  l:'🔴 Ativos',   c:'#C0392B',bg:'#FDECEA',n:data?data.ativos:0,  tip:'Última venda ≤ 15d e ≥ 3 pedidos/90d'},
+    {v:'recente',l:'🟡 Recentes', c:'#D68910',bg:'#FEF9E7',n:data?data.recentes:0,tip:'Última venda 16–45 dias'},
+    {v:'parado', l:'⚪ Parados',  c:'#7F8C8D',bg:'#F8F9FA',n:data?data.parados:0, tip:'Última venda > 45 dias'},
+  ];
+
+  function fmtDate(d){if(!d)return'—';var dt=new Date(d);return dt.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit',year:'2-digit'});}
+  function diasUlt(d){if(!d)return'?';return Math.round((Date.now()-new Date(d))/(86400000))+'d';}
+  function sugestao(x){return Math.max(0,Math.ceil(x.qtd_90d/90*diasAlvo-Math.max(0,x.estoque||0)));}
+
+  return h('div',{style:{padding:24}},
+    // ── cabeçalho ──
+    h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'flex-start',marginBottom:16,flexWrap:'wrap',gap:10}},
+      h('div',null,
+        h('h2',{style:{margin:0,color:'#651D32',fontSize:20}},'🔴 Ruptura — SiG ao vivo'),
+        data?h('div',{style:{fontSize:12,color:'#7F8C8D',marginTop:4}},
+          'Hub atualizado: '+(data.hub_em?new Date(data.hub_em).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'—')+
+          (lastRef.current?' · Buscado: '+lastRef.current.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):'')
+        ):null
+      ),
+      h('div',{style:{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}},
+        h('label',{style:{fontSize:12,color:'#7F8C8D',display:'flex',alignItems:'center',gap:6}},
+          'Meta cobertura:',
+          h('input',{type:'number',min:7,max:180,value:diasAlvo,onChange:function(e){setDiasAlvo(Number(e.target.value)||30);},
+            style:{width:56,padding:'4px 8px',border:'1px solid #e2d8df',borderRadius:6,fontSize:12,textAlign:'center'}
+          }),
+          'dias'
+        ),
+        h('button',{className:'btn btn-outline btn-sm',onClick:fetchHub,disabled:loading},loading?'…':'🔄 Atualizar')
+      )
+    ),
+
+    // ── KPIs ──
+    data?h('div',{style:{display:'grid',gridTemplateColumns:'repeat(4,1fr)',gap:12,marginBottom:16}},
+      h('div',{className:'card',style:{padding:'12px 16px'}},
+        h('div',{style:{fontSize:11,color:'#7F8C8D',fontWeight:600,textTransform:'uppercase'}},'Total em Ruptura'),
+        h('div',{style:{fontSize:28,fontWeight:900,color:'#651D32',lineHeight:1}},data.total),
+        h('div',{style:{fontSize:12,color:'#7F8C8D'}},'produtos vendidos c/ estoque 0')
+      ),
+      SEG.map(function(s){return h('div',{key:s.v,className:'card',onClick:function(){setSeg(seg===s.v?'':s.v);},
+        style:{padding:'12px 16px',cursor:'pointer',border:'2px solid '+(seg===s.v?s.c:'transparent'),background:seg===s.v?s.bg:'#fff',transition:'all .15s'},title:s.tip},
+        h('div',{style:{fontSize:11,color:'#7F8C8D',fontWeight:600,textTransform:'uppercase'}},s.l),
+        h('div',{style:{fontSize:28,fontWeight:900,color:s.c,lineHeight:1}},s.n),
+        h('div',{style:{fontSize:11,color:'#7F8C8D'}},s.tip)
+      );})
+    ):null,
+
+    err?h('div',{style:{padding:'8px 14px',background:'#FEF9E7',borderRadius:8,fontSize:12,color:'#D68910',marginBottom:12}},'⚠ '+err+' — dados anteriores exibidos'):null,
+
+    // ── filtros ──
+    h('div',{className:'card',style:{marginBottom:12,padding:'10px 14px'}},
+      h('div',{style:{display:'flex',gap:10,flexWrap:'wrap',alignItems:'center'}},
+        h('input',{placeholder:'Buscar produto, código ou marca…',value:busca,onChange:function(e){setBusca(e.target.value);},style:{flex:'1 1 200px',maxWidth:280}}),
+        h(MultiSelectFilter,{label:'Marca',options:marcas,value:marcaFilt,onChange:setMarcaFilt}),
+        h('span',{style:{fontSize:12,color:'#7F8C8D',marginLeft:'auto'}},filtered.length+' item'+(filtered.length!==1?'s':'')+
+          (seg?' · segmento: '+SEG.find(function(s){return s.v===seg;}).l:''))
+      )
+    ),
+
+    // ── tabela ──
+    h('div',{className:'card',style:{padding:0,overflow:'hidden'}},
+      h('div',{style:{overflowX:'auto'}},
+        h('table',{className:'tbl'},
+          h('thead',null,h('tr',null,
+            h('th',null,'Cód'),
+            h('th',null,'Produto'),
+            h('th',null,'Marca'),
+            h('th',{style:{textAlign:'right'}},'Qtd 90d'),
+            h('th',{style:{textAlign:'right'}},'Pedidos'),
+            h('th',{style:{textAlign:'right'}},'R$ 90d'),
+            h('th',{style:{textAlign:'center'}},'Última venda'),
+            h('th',{style:{textAlign:'right'}},'Sugestão '+diasAlvo+'d')
+          )),
+          h('tbody',null,
+            filtered.length===0?h('tr',null,h('td',{colSpan:8,style:{textAlign:'center',padding:24,color:'#7a6575'}},
+              data?'Nenhum item no segmento selecionado.':'Carregando…'
+            )):
+            filtered.map(function(x){
+              var sg=sugestao(x);
+              var diasD=diasUlt(x.ultima_venda);
+              var diasN=parseInt(diasD);
+              var rowCor=x.segmento==='ativo'?'row-red':x.segmento==='recente'?'row-orange':'';
+              return h('tr',{key:x.produto_id,className:rowCor},
+                h('td',null,h('code',{style:{fontSize:11}},x.codigo)),
+                h('td',{style:{maxWidth:240,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},x.descricao),
+                h('td',{style:{fontSize:12,color:'#7a6575'}},x.marca||'—'),
+                h('td',{style:{textAlign:'right',fontWeight:600}},fmt0(x.qtd_90d)),
+                h('td',{style:{textAlign:'right'}},x.pedidos_90d),
+                h('td',{style:{textAlign:'right',color:'#2E86C1',fontWeight:500}},fmt$(x.valor_90d)),
+                h('td',{style:{textAlign:'center',color:diasN>45?'#95A5A6':diasN>15?'#D68910':'#C0392B',fontWeight:600,fontSize:12}},diasD),
+                h('td',{style:{textAlign:'right',fontWeight:700,color:sg>0?'#651D32':'#27AE60'}},sg>0?fmt0(sg)+'un':'—')
+              );
+            })
+          )
+        )
+      )
+    )
+  );
+}
+
 // ── VALIDADES & LOTES ─────────────────────────────────────────────────────
 function ValidadesModule({validades,setValidades}){
   var [importing,setImporting]=useState(false);
@@ -2796,7 +2945,8 @@ function App(){
     {id:'estoque',       label:'📦 Estoque'},
     {id:'pedidos',       label:h('span',null,'📋 Pedidos',ocAbertas>0?h('span',{style:{marginLeft:5,background:'#D68910',color:'#fff',borderRadius:10,fontSize:10,padding:'1px 6px'}},ocAbertas):null)},
     {id:'validades',     label:h('span',null,'📅 Validades',valVenc>0?h('span',{style:{marginLeft:5,background:'#C0392B',color:'#fff',borderRadius:10,fontSize:10,padding:'1px 6px'}},valVenc):null)},
-    {id:'analises',      label:'📊 Análises'}
+    {id:'analises',      label:'📊 Análises'},
+    {id:'ruptura',       label:'🔴 Ruptura SiG'}
   ];
 
   return h('div',{style:{minHeight:'100vh',background:'#faf7f8'}},
@@ -2810,7 +2960,8 @@ function App(){
       tab==='estoque'?      h(EstoqueAlertas,{sugestoes:sugestoes,setSugestoes:setSugestoes}):
       tab==='pedidos'?      h(PedidosAbertos,{pedidos:pedidos,setPedidos:setPedidos,fornecedores:fornecedores,showToast:showToast}):
       tab==='validades'?    h(ValidadesModule,{validades:validades,setValidades:setValidades}):
-      tab==='analises'?     h(AnaliseModule,{sugestoes:sugestoes,setTab:setTab}):null
+      tab==='analises'?     h(AnaliseModule,{sugestoes:sugestoes,setTab:setTab}):
+      tab==='ruptura'?      h(RupturaHub,{}):null
     ),
     toast?h(Toast,{msg:toast,onClose:function(){setToast(null);}}):null
   );
