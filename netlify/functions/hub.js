@@ -1,4 +1,4 @@
-// Lê o Hub de Dados central (SiG). Uso: /.netlify/functions/hub?q=painel | ruptura | estoque | validade
+// Lê o Hub de Dados central (SiG). Uso: /.netlify/functions/hub?q=painel | ruptura | estoque | validade | sugestao
 // Env var no Netlify: HUB_COMPRAS_TOKEN. A anon key do Hub é pública (já está no index.html).
 
 const HUB_URL  = 'https://taqbvuysdkmunvhteyws.supabase.co';
@@ -8,6 +8,7 @@ const RPCS = {
   ruptura: 'hub_ruptura_compras',
   estoque: 'hub_estoque_compras',
   validade: 'hub_validade_compras',
+  sugestao: 'hub_sugestao_compras',
 };
 
 exports.handler = async function (event) {
