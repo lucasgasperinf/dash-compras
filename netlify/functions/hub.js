@@ -1,4 +1,4 @@
-// Lê o Hub de Dados central (SiG). Uso: /.netlify/functions/hub?q=painel | ruptura | estoque | validade | sugestao
+// Lê o Hub de Dados central (SiG). Uso: /.netlify/functions/hub?q=painel | ruptura | estoque | validade | sugestao | importados
 // Env var no Netlify: HUB_COMPRAS_TOKEN. A anon key do Hub é pública (já está no index.html).
 
 const HUB_URL  = 'https://taqbvuysdkmunvhteyws.supabase.co';
@@ -9,20 +9,25 @@ const RPCS = {
   estoque: 'hub_estoque_compras',
   validade: 'hub_validade_compras',
   sugestao: 'hub_sugestao_compras',
+  importados: 'compras_importados', // projeto da ferramenta de Importação (amoraimport)
 };
+const IMP_URL  = 'https://wnacxxayxfqviksmvxkc.supabase.co';
+const IMP_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InduYWN4eGF5eGZxdmlrc212eGtjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY0NzM0NjUsImV4cCI6MjEwMjA0OTQ2NX0.6INx_9kjEJc4Z9ERLvzUruwHnInRwKISZRpZrRm0IM4';
 
 exports.handler = async function (event) {
   const headers = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
-  const rpc = RPCS[(event.queryStringParameters || {}).q];
+  const q = (event.queryStringParameters || {}).q;
+  const rpc = RPCS[q];
+  const base = q === 'importados' ? IMP_URL : HUB_URL, key = q === 'importados' ? IMP_ANON : HUB_ANON;
   if (!rpc) return { statusCode: 400, headers, body: JSON.stringify({ error: 'consulta inválida' }) };
 
   const TOKEN = process.env.HUB_COMPRAS_TOKEN;
   if (!TOKEN) return { statusCode: 500, headers, body: JSON.stringify({ error: 'HUB_COMPRAS_TOKEN não configurado no Netlify' }) };
 
   try {
-    const res = await fetch(`${HUB_URL}/rest/v1/rpc/${rpc}`, {
+    const res = await fetch(`${base}/rest/v1/rpc/${rpc}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', apikey: HUB_ANON, Authorization: `Bearer ${HUB_ANON}` },
+      headers: { 'Content-Type': 'application/json', apikey: key, Authorization: `Bearer ${key}` },
       body: JSON.stringify({ p_token: TOKEN }),
     });
     const data = await res.json();

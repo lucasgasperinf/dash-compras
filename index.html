@@ -860,11 +860,21 @@ function parseHistoricoPedidos(file){
 
 // ── SUGESTÕES DE COMPRAS ──────────────────────────────────────────────────
 // Cálculo da sugestão (compartilhado: Sugestões, Painel e Fornecedores)
-function sugBase(its){
-  // fornecedor pela marca: o mais frequente entre os itens da marca que já têm OC
-  var cnt={};its.forEach(function(x){if(x.forn&&x.marca){var m=cnt[x.marca]=cnt[x.marca]||{};m[x.forn]=(m[x.forn]||0)+1;}});
+function sugBase(its,imp){
+  // Importação (amoraimport): fornecedor pelo SKU-ERP do catálogo + o que está a caminho (processo em andamento sem chegada)
+  var pMap={},tMap={};
+  ((imp&&imp.produtos)||[]).forEach(function(p){if(p.sku&&p.forn&&!pMap[String(p.sku).trim()])pMap[String(p.sku).trim()]=p;});
+  ((imp&&imp.transito)||[]).forEach(function(t){var k=String(t.sku||'').trim();(tMap[k]=tMap[k]||[]).push(t);});
+  var base=its.map(function(x){
+    var codes=[x.cod,x.compra_cod].concat(String(x.cods||'').split(' ')).filter(function(c,i,a){return c&&a.indexOf(c)===i;});
+    var pi=null,tr=[];
+    codes.forEach(function(c){if(!pi&&pMap[c])pi=pMap[c];if(tMap[c])tr=tr.concat(tMap[c]);});
+    return Object.assign({},x,{fornImp:(tr.length&&tr[0].forn)||(pi?pi.forn:null),impTrans:tr,impUn:tr.reduce(function(a,t){return a+(Number(t.qtd_cx)||0)*(Number(t.un_cx)||1);},0)});
+  });
+  // fornecedor pela marca: o mais frequente entre os itens da marca que já têm OC ou cadastro na Importação
+  var cnt={};base.forEach(function(x){var f=x.forn||x.fornImp;if(f&&x.marca){var m=cnt[x.marca]=cnt[x.marca]||{};m[f]=(m[f]||0)+1;}});
   var porMarca={};Object.keys(cnt).forEach(function(m){var best=null;Object.keys(cnt[m]).forEach(function(f){if(!best||cnt[m][f]>cnt[m][best])best=f;});porMarca[m]=best;});
-  return its.map(function(x){return Object.assign({},x,{fornMarca:!x.forn&&x.marca?porMarca[x.marca]||null:null});});
+  return base.map(function(x){x.fornMarca=!x.forn&&!x.fornImp&&x.marca?porMarca[x.marca]||null:null;return x;});
 }
 function sugPrefs(){
   var od=localStorage.getItem('compras_sug_ocdias');
@@ -875,7 +885,7 @@ function sugCalc(base,ajustes,metaEf,arred,corte){
     return base.map(function(x){
       var aj=ajustes[x.cod]||{};
       var ocs=(x.ocs||[]).filter(function(o){return !corte||!o.dt||o.dt>=corte;});
-      var emOc=ocs.reduce(function(a,o){return a+o.saldo*o.fator;},0);
+      var emOc=ocs.reduce(function(a,o){return a+o.saldo*o.fator;},0)+(x.impUn||0);
       var ocVelhas=(x.ocs||[]).length-ocs.length;
       var giro=x.q90>0?x.q90/90:0;
       var est=Math.max(0,x.est||0);
@@ -887,12 +897,12 @@ function sugCalc(base,ajustes,metaEf,arred,corte){
       var auto=Math.ceil(nec/fator);
       var qtd=aj.qtd!=null?Number(aj.qtd):auto;
       var custoC=(x.custo_un||0)*fator;
-      var forn=aj.forn||x.forn||x.fornMarca||'';
+      var forn=aj.forn||x.forn||x.fornImp||x.fornMarca||'';
       return Object.assign({},x,{giro:giro,estP:est,emOc:emOc,ocsAb:ocs,ocVelhas:ocVelhas,disp:disp,
         cob:giro>0?est/giro:null,cobOc:giro>0?disp/giro:null,
         fator:fator,cCod:cCod,cDesc:cDesc,un:un,auto:auto,qtd:qtd,ajQtd:aj.qtd!=null,ajForn:!!aj.forn,
         custoC:custoC,valor:qtd*custoC,cobApos:giro>0?(disp+qtd*fator)/giro:null,
-        fornF:forn,fornOrig:aj.forn?'ajuste':x.forn?'oc':x.fornMarca?'marca':'',
+        fornF:forn,fornOrig:aj.forn?'ajuste':x.forn?'oc':x.fornImp?'imp':x.fornMarca?'marca':'',
         semOcRup:est<=0&&emOc<=0&&giro>0,emOcValor:emOc*(x.custo_un||0)});
     });
 }
@@ -901,7 +911,7 @@ function sugCalc(base,ajustes,metaEf,arred,corte){
 // Uma linha por FAMÍLIA (unidade + caixas/displays dela). Estoque, giro e OC em aberto em UNIDADES.
 // Sugestão = ceil(giro/dia × meta) − (estoque + em OC), convertida para o código de compra (caixa) e arredondada para cima.
 function SugestoesHub({foco,pedidos,setPedidos,setTab,showToast,fornecedores}){
-  var hub=useHub('sugestao');
+  var hub=useHub('sugestao');var impHub=useHub('importados');
   var [meta,setMeta]=useState(function(){return Number(localStorage.getItem('compras_sug_meta'))||45;});
   var [metaCustom,setMetaCustom]=useState('');
   var [arred,setArred]=useState(true);
@@ -932,7 +942,7 @@ function SugestoesHub({foco,pedidos,setPedidos,setTab,showToast,fornecedores}){
   var metaEf=metaCustom&&Number(metaCustom)>0?Number(metaCustom):meta;
   var corte=sugCorte(ocDias);
 
-  var base=useMemo(function(){return sugBase((hub.data&&hub.data.itens)||[]);},[hub.data]);
+  var base=useMemo(function(){return sugBase((hub.data&&hub.data.itens)||[],impHub.data);},[hub.data,impHub.data]);
   var itens=useMemo(function(){return sugCalc(base,ajustes,metaEf,arred,corte);},[base,ajustes,metaEf,arred,corte]);
 
   var fornList=useMemo(function(){
@@ -1038,7 +1048,8 @@ function SugestoesHub({foco,pedidos,setPedidos,setTab,showToast,fornecedores}){
   }
   function ocTip(x){
     return x.ocsAb.map(function(o){return 'OC '+o.oc+' · '+(o.forn||'')+' · '+fmtN(o.saldo)+' '+(o.un||'')+(o.fator>1?' ('+fmtN(o.saldo*o.fator)+' un)':'')+' · lançada '+fmtData(o.dt)+(o.prev?' · prev. '+fmtData(o.prev):'');}).join('\n')+
-      (x.ocVelhas?'\n+ '+x.ocVelhas+' OC(s) com mais de '+ocDias+' dias fora da conta':'');
+      (x.ocVelhas?'\n+ '+x.ocVelhas+' OC(s) com mais de '+ocDias+' dias fora da conta':'')+
+      (x.impTrans||[]).map(function(t){return '\n🚢 Importação '+t.op+' · '+fmtN(t.qtd_cx)+' cx ('+fmtN(t.qtd_cx*(t.un_cx||1))+' un)'+(t.eta?' · chega '+fmtData(t.eta):' · sem ETA');}).join('');
   }
   var todosSel=filtered.length>0&&filtered.slice(0,lim).every(function(x){return sel[x.cod];});
   function toggleTodos(){
@@ -1114,14 +1125,16 @@ function SugestoesHub({foco,pedidos,setPedidos,setTab,showToast,fornecedores}){
                   h('input',{autoFocus:true,list:'sug-forn-list',value:edit.valor,style:{width:150,fontSize:12},
                     onChange:function(e){setEdit(Object.assign({},edit,{valor:e.target.value}));},
                     onKeyDown:function(e){if(e.key==='Enter'){ajustar(x.cod,'forn',edit.valor.trim()||null);setEdit(null);}if(e.key==='Escape')setEdit(null);},
-                    onBlur:function(){ajustar(x.cod,'forn',edit.valor.trim()&&edit.valor.trim()!==(x.forn||x.fornMarca||'')?edit.valor.trim():null);setEdit(null);}}))
+                    onBlur:function(){ajustar(x.cod,'forn',edit.valor.trim()&&edit.valor.trim()!==(x.forn||x.fornImp||x.fornMarca||'')?edit.valor.trim():null);setEdit(null);}}))
                 :h('div',{style:{overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},
                   x.fornF?x.fornF:/^\[IMP/.test(x.desc||'')?h('span',{className:'mut',title:'Importado sem OC no SiG (compra via processo de importação). Clique para definir.'},'importação'):h('span',{style:{color:'var(--red)'}},'definir'),
                   x.fornOrig==='marca'?h('span',{className:'mut',title:'Sem OC deste item: fornecedor mais comum da marca',style:{fontSize:10}},' (marca)'):null,
+                  x.fornOrig==='imp'?h('span',{title:'Fornecedor do catálogo da ferramenta de Importação (SKU-ERP)',style:{fontSize:10,color:'var(--blue)'}},' 🚢'):null,
                   x.fornOrig==='ajuste'?h('span',{style:{fontSize:10,color:'var(--wine)'}},' ✎'):null)),
               h('td',{className:'num'},x.estP>0?fmtN(x.estP):h('span',{style:{color:'var(--red)',fontWeight:600}},'0')),
-              h('td',{className:'num',title:x.ocsAb.length||x.ocVelhas?ocTip(x):''},
+              h('td',{className:'num',title:x.ocsAb.length||x.ocVelhas||x.impUn?ocTip(x).replace(/^\n/,''):''},
                 x.emOc>0?h('span',{style:{color:'var(--blue)',fontWeight:600,borderBottom:'1px dotted'}},fmtN(x.emOc)):h('span',{className:'mut'},'—'),
+                x.impUn?h('span',{title:'Inclui importação a caminho',style:{fontSize:10}},' 🚢'):null,
                 x.ocVelhas?h('span',{className:'mut',style:{fontSize:10}},' +'+x.ocVelhas+' ant.'):null),
               h('td',{className:'num'},x.giro>0?x.giro.toLocaleString('pt-BR',{maximumFractionDigits:1}):h('span',{className:'mut'},'0')),
               h('td',{className:'num',title:'Hoje: '+(x.cob==null?'—':Math.round(x.cob)+'d')+' · com OC: '+(x.cobOc==null?'—':Math.round(x.cobOc)+'d')},cobTxt(x.cobOc)),
@@ -1147,7 +1160,7 @@ function SugestoesHub({foco,pedidos,setPedidos,setTab,showToast,fornecedores}){
     h('p',{className:'note',style:{marginTop:10}},
       'Cada linha é a unidade com as caixas/displays dela somados em unidades (estoque, venda e OC). ',
       'Comprar = giro/dia × meta − (estoque + OC em aberto), no código da caixa da última compra e arredondado para caixa fechada. ',
-      'Fornecedor e custo vêm da última OC no SiG; sem OC, o fornecedor mais comum da marca. Ajustes de quantidade e fornecedor ficam salvos para toda a equipe.')
+      'Fornecedor e custo vêm da última OC no SiG; importados sem OC usam o fornecedor do catálogo da ferramenta de Importação (SKU-ERP, 🚢) e o que está a caminho entra em Em OC; sem nada disso, o fornecedor mais comum da marca. Ajustes de quantidade e fornecedor ficam salvos para toda a equipe.')
   );
 }
 
@@ -2075,12 +2088,12 @@ function RupturaHub({onAbrirSugestao}){
 // ── ANÁLISES (seção do Painel) ───────────────────────────────────────────
 function fornNome(x){return x.fornF||(/^\[IMP/.test(x.desc||'')?'Importação (sem OC)':'Sem fornecedor');}
 function useSugItens(){
-  var hub=useHub('sugestao');
+  var hub=useHub('sugestao');var impHub=useHub('importados');
   var itens=useMemo(function(){
     if(!hub.data)return [];
     var pr=sugPrefs();
-    return sugCalc(sugBase(hub.data.itens||[]),store.get('sug_ajustes')||{},pr.meta,true,sugCorte(pr.ocDias));
-  },[hub.data]);
+    return sugCalc(sugBase(hub.data.itens||[],impHub.data),store.get('sug_ajustes')||{},pr.meta,true,sugCorte(pr.ocDias));
+  },[hub.data,impHub.data]);
   return {hub:hub,itens:itens,meta:sugPrefs().meta};
 }
 function AnalisesPainel({setTab,onFornecedor}){
@@ -2269,7 +2282,7 @@ function FornecedoresHub({fornecedores,setFornecedores,onFornecedor}){
         )
       ))),
     h('p',{className:'note',style:{marginTop:10}},
-      'ABC pela venda (valor) dos últimos 90 dias. O fornecedor de cada item vem da última OC no SiG, do ajuste feito na aba Sugestões ou, sem OC, do fornecedor mais comum da marca. ',
+      'ABC pela venda (valor) dos últimos 90 dias. O fornecedor de cada item vem do ajuste feito na aba Sugestões, da última OC no SiG, do catálogo da ferramenta de Importação (SKU-ERP) ou, sem nada disso, do fornecedor mais comum da marca. Em OC inclui a importação a caminho. ',
       'Estoque e Em OC a custo. O cadastro (lead time, pagamento, CNPJ) fica salvo no Compras e liga pelo nome.'),
     modalEl
   );
