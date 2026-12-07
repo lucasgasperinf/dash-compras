@@ -647,7 +647,7 @@ function Header({email,onLogout}){
 
 // ── MENU LATERAL ─────────────────────────────────────────────────────────
 var NAV=[
-  {g:'Visão',    itens:[{id:'painel',l:'Painel'},{id:'ruptura',l:'Ruptura SiG'}]},
+  {g:'Visão',    itens:[{id:'painel',l:'Painel'},{id:'analises',l:'Análises'},{id:'ruptura',l:'Ruptura SiG'}]},
   {g:'Comprar',  itens:[{id:'sugestoes',l:'Sugestões'},{id:'pedidos',l:'Pedidos'},{id:'fornecedores',l:'Fornecedores'}]},
   {g:'Estoque',  itens:[{id:'estoque',l:'Estoque'},{id:'validades',l:'Validades'}]}
 ];
@@ -2373,6 +2373,7 @@ function App(){
       tab==='estoque'?      h(EstoqueHub,null):
       tab==='pedidos'?      h(PedidosAbertos,{pedidos:pedidos,setPedidos:setPedidos,fornecedores:fornecedores,showToast:showToast}):
       tab==='validades'?    h(ValidadesHub,null):
+      tab==='analises'?     h('div',null,h('div',{className:'toolbar'},h('h1',null,'Análises')),h(AnalisesPainel,{setTab:setTab,onFornecedor:abrirForn})):
       tab==='ruptura'?      h(RupturaHub,{onAbrirSugestao:function(cod){setSugFoco({cod:cod,t:Date.now()});setTab('sugestoes');}}):null
     ))),
     toast?h(Toast,{msg:toast,onClose:function(){setToast(null);}}):null
