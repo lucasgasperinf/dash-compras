@@ -2433,6 +2433,18 @@ function RupturaHub(){
 
   useEffect(function(){fetchHub();},[]);
 
+  var itens=useMemo(function(){return data?data.itens||[]:[];},[data]);
+  var marcas=useMemo(function(){var s=new Set(itens.map(function(x){return x.marca||'Sem marca';}));return Array.from(s).sort();},[itens]);
+
+  var filtered=useMemo(function(){
+    return itens.filter(function(x){
+      if(seg&&x.segmento!==seg)return false;
+      if(marcaFilt.length>0&&!marcaFilt.includes(x.marca||'Sem marca'))return false;
+      if(busca){var b=norm(busca);return norm(x.descricao).includes(b)||norm(x.codigo).includes(b)||(x.marca&&norm(x.marca).includes(b));}
+      return true;
+    });
+  },[itens,seg,busca,marcaFilt]);
+
   if(loading&&!data)return h('div',{style:{padding:40,textAlign:'center',color:'#7a6575'}},
     h('div',{style:{fontSize:36,marginBottom:12}},'⏳'),
     h('p',null,'Buscando ruptura do SiG…')
@@ -2444,18 +2456,6 @@ function RupturaHub(){
     h('p',{style:{color:'#7a6575',fontSize:12}},'Verifique se HUB_COMPRAS_TOKEN está configurado no Netlify e se o SQL foi rodado no Hub.'),
     h('button',{className:'btn btn-primary',onClick:fetchHub},'Tentar novamente')
   );
-
-  var itens=data?data.itens||[]:[];
-  var marcas=useMemo(function(){var s=new Set(itens.map(function(x){return x.marca||'Sem marca';}));return Array.from(s).sort();},[itens]);
-
-  var filtered=useMemo(function(){
-    return itens.filter(function(x){
-      if(seg&&x.segmento!==seg)return false;
-      if(marcaFilt.length>0&&!marcaFilt.includes(x.marca||'Sem marca'))return false;
-      if(busca){var b=norm(busca);return norm(x.descricao).includes(b)||norm(x.codigo).includes(b)||(x.marca&&norm(x.marca).includes(b));}
-      return true;
-    });
-  },[itens,seg,busca,marcaFilt]);
 
   var SEG=[
     {v:'ativo',  l:'🔴 Ativos',   c:'#C0392B',bg:'#FDECEA',n:data?data.ativos:0,  tip:'Última venda ≤ 15d e ≥ 3 pedidos/90d'},
