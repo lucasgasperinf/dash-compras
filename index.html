@@ -1065,7 +1065,7 @@ function SugestoesHub({foco,pedidos,setPedidos,setTab,showToast,fornecedores}){
       metric('comprar','wine','A comprar (meta '+metaEf+'d)',fmtN(k.comprar.n)+' itens',fmtMi(k.comprar.v)+' a custo','Itens cujo estoque + OC em aberto não cobre a meta de dias'),
       metric('a','','Curva A a comprar',fmtN(k.a.n)+' itens',fmtMi(k.a.v)+' a custo','Curva A = itens que somam 80% da venda de 90 dias'),
       metric('rup',k.rup.n?'alert':'','Ruptura sem OC',fmtN(k.rup.n)+' itens',fmtMi(k.rup.v)+' vendidos em 90 dias','Vendeu em 90 dias, estoque zero e nenhuma OC em aberto'),
-      metric('oc','','Já em OC aberta',fmtN(k.oc.n)+' itens',fmtMi(k.oc.v)+' a chegar (custo)','Saldo das OCs abertas no SiG (Agenda), já descontado da sugestão')
+      metric('oc','','Já em OC aberta',fmtN(k.oc.n)+' itens',fmtMi(k.oc.v)+' a chegar (custo)','Saldo das OCs abertas no SiG (Agenda) + importação a caminho (ferramenta de Importação), já descontado da sugestão')
     ),
     h('div',{className:'card',style:{marginBottom:12,padding:'10px 14px'}},
       h('div',{style:{display:'flex',gap:10,flexWrap:'wrap',alignItems:'center'}},
