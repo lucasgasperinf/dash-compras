@@ -861,7 +861,7 @@ function parseHistoricoPedidos(file){
 // ── SUGESTÕES DE COMPRAS ──────────────────────────────────────────────────
 // Cálculo da sugestão (compartilhado: Sugestões, Painel e Fornecedores)
 function sugBase(its,imp){
-  // Importação (amoraimport): fornecedor pelo SKU-ERP do catálogo + o que está a caminho (processo em andamento sem chegada)
+  // Importação (amoraimport): fornecedor pelo SKU-ERP do catálogo + o que está a caminho (processo em andamento: trânsito, porto, desembaraço)
   var pMap={},tMap={};
   ((imp&&imp.produtos)||[]).forEach(function(p){if(p.sku&&p.forn&&!pMap[String(p.sku).trim()])pMap[String(p.sku).trim()]=p;});
   ((imp&&imp.transito)||[]).forEach(function(t){var k=String(t.sku||'').trim();(tMap[k]=tMap[k]||[]).push(t);});
@@ -1049,7 +1049,7 @@ function SugestoesHub({foco,pedidos,setPedidos,setTab,showToast,fornecedores}){
   function ocTip(x){
     return x.ocsAb.map(function(o){return 'OC '+o.oc+' · '+(o.forn||'')+' · '+fmtN(o.saldo)+' '+(o.un||'')+(o.fator>1?' ('+fmtN(o.saldo*o.fator)+' un)':'')+' · lançada '+fmtData(o.dt)+(o.prev?' · prev. '+fmtData(o.prev):'');}).join('\n')+
       (x.ocVelhas?'\n+ '+x.ocVelhas+' OC(s) com mais de '+ocDias+' dias fora da conta':'')+
-      (x.impTrans||[]).map(function(t){return '\n🚢 Importação '+t.op+' · '+fmtN(t.qtd_cx)+' cx ('+fmtN(t.qtd_cx*(t.un_cx||1))+' un)'+(t.eta?' · chega '+fmtData(t.eta):' · sem ETA');}).join('');
+      (x.impTrans||[]).map(function(t){return '\n🚢 Importação '+t.op+' · '+fmtN(t.qtd_cx)+' cx ('+fmtN(t.qtd_cx*(t.un_cx||1))+' un)'+(t.ata?' · no porto/desembaraço desde '+fmtData(t.ata):t.eta?' · em trânsito, chega '+fmtData(t.eta):' · em trânsito, sem ETA');}).join('');
   }
   var todosSel=filtered.length>0&&filtered.slice(0,lim).every(function(x){return sel[x.cod];});
   function toggleTodos(){
