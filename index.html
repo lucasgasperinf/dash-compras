@@ -1446,7 +1446,7 @@ function ValidadesHub(){
       if(soSobra&&!(l.sobra>0))return false;
       if(curva==='sem'?l.curva:(curva&&l.curva!==curva))return false;
       if(marcas.length&&marcas.indexOf(l.marca||'Sem marca')<0)return false;
-      if(b&&!(norm(l.desc).includes(b)||norm(l.cod).includes(b)||norm(l.lote).includes(b)||(l.marca&&norm(l.marca).includes(b))))return false;
+      if(b&&!(norm(l.desc).includes(b)||norm(l.cod).includes(b)||(l.cod_lote&&norm(l.cod_lote).includes(b))||(l.desc_lote&&norm(l.desc_lote).includes(b))||norm(l.lote).includes(b)||(l.marca&&norm(l.marca).includes(b))))return false;
       return true;
     });
     return sortBy(f,sort);
@@ -1455,8 +1455,9 @@ function ValidadesHub(){
 
   function exportar(){
     exportRows('Validades SiG',filtered.map(function(l){return{'Código':l.cod,'Produto':l.desc,'Marca':l.marca||'','Curva':l.curva||'','Lote':l.lote,
-      'Validade':l.validade,'Dias':l.dias,'Quantidade':l.qtd,'Custo unit.':l.custo,'Valor (custo)':Math.round(l.valor),'Giro/dia':l.giro,
-      'Sobra (un)':l.sobra,'Sobra (R$)':Math.round(l.vsobra)};}));
+      'Código do lote':l.cod_lote||l.cod,'Un. por emb.':l.fator||1,
+      'Validade':l.validade,'Dias':l.dias,'Quantidade':l.qtd,'Qtd (un)':l.qtd_un!=null?l.qtd_un:l.qtd,'Custo unit.':l.custo,'Valor (custo)':Math.round(l.valor),'Giro/dia':l.giro,
+      'Sobra':l.sobra,'Sobra (R$)':Math.round(l.vsobra)};}));
   }
 
   if(!hub.data)return h('div',null,h(HubToolbar,{titulo:'Validades',hub:hub}),h(HubEstado,{hub:hub}));
@@ -1504,14 +1505,15 @@ function ValidadesHub(){
             return h('tr',{key:l.id+'|'+l.lote+'|'+l.validade,className:l.dias<0?'row-red':''},
               h('td',{style:{width:'100%',minWidth:200,maxWidth:0}},
                 h('div',{style:{overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'},title:l.desc},l.desc),
-                h('div',{className:'mut',style:{fontSize:11}},l.cod+(l.marca?' · '+l.marca:''))),
+                h('div',{className:'mut',style:{fontSize:11}},l.cod+(l.fator>1?' · emb. de '+l.fator+' un':'')+(l.marca?' · '+l.marca:'')),
+                l.cod_lote&&l.cod_lote!==l.cod?h('div',{className:'mut',style:{fontSize:11},title:l.desc_lote||''},'lote lançado no cód. '+l.cod_lote+(l.fator>1?' (unidade)':'')):null),
               h('td',null,h(CurvaTag,{c:l.curva})),
               h('td',{style:{fontSize:12}},l.lote),
               h('td',{className:'num'},h('div',{style:{fontWeight:600,color:diasCor(l.dias)}},l.dias<0?'vencido há '+(-l.dias)+'d':l.dias+'d'),
                 h('div',{className:'mut',style:{fontSize:11}},fmtData(l.validade))),
-              h('td',{className:'num'},fmtN(l.qtd)),
+              h('td',{className:'num'},fmtN(l.qtd),l.fator>1?h('div',{className:'mut',style:{fontSize:11}},fmtN(l.qtd_un)+' un'):null),
               h('td',{className:'num'},l.giro>0?Number(l.giro).toLocaleString('pt-BR',{maximumFractionDigits:1}):h('span',{className:'mut'},'0')),
-              h('td',{className:'num'},l.sobra>0?h('div',null,h('b',{style:{color:l.dias<0?'var(--red)':'var(--amber)'}},fmtN(l.sobra)+' un'),h('div',{className:'mut',style:{fontSize:11}},fmtMi(l.vsobra))):h('span',{style:{color:'var(--green)',fontSize:12}},'vende a tempo')),
+              h('td',{className:'num'},l.sobra>0?h('div',null,h('b',{style:{color:l.dias<0?'var(--red)':'var(--amber)'}},fmtN(l.sobra)+(l.fator>1?' emb.':' un')),h('div',{className:'mut',style:{fontSize:11}},fmtMi(l.vsobra))):h('span',{style:{color:'var(--green)',fontSize:12}},'vende a tempo')),
               h('td',{className:'num'},l.valor>0?fmtMi(l.valor):h('span',{className:'mut'},'—')));
           }),
           filtered.length>500?h('tr',null,h('td',{colSpan:8,className:'mut',style:{textAlign:'center',fontSize:12}},'Mostrando 500 de '+fmtN(filtered.length)+' lotes. Use os filtros ou exporte para Excel.')):null
@@ -1519,7 +1521,7 @@ function ValidadesHub(){
       ))),
     h('p',{className:'note',style:{marginTop:10}},
       'Sobra = o que não vende até vencer no ritmo dos últimos 90 dias, consumindo primeiro o lote que vence antes (FIFO). ',
-      'Giro 0 pode ser venda feita em outro código (ex.: caixa). O SiG não informa em qual depósito está cada lote.')
+      'Lote lançado na unidade aparece no código que vende (caixa/display), com quantidade, giro e sobra nessa embalagem; o giro soma a venda da unidade + caixas + displays. O SiG não informa em qual depósito está cada lote.')
   );
 }
 
