@@ -2449,6 +2449,7 @@ function FornecedoresHub({fornecedores,setFornecedores,onFornecedor}){
 }
 
 // ── APP ────────────────────────────────────────────────────────────────────
+
 // ── COMPRAS IMPORTAÇÃO: planejamento do próximo contêiner (por fornecedor) ──
 // Junta: giro 90d e estoque (Hub/SiG, por família) + lotes/validade (Hub) + catálogo FOB e contêineres a caminho (Amora Import).
 var IMP_PREM_PADRAO={fator:1.6,lead:100,cob:4,orc:130000,precoBarra:0};
@@ -2574,105 +2575,125 @@ function ComprasImportacao(){
     h('div',{className:'lbl'},lbl),h('div',{className:'val',style:cor?{color:cor}:null},val),h('div',{className:'sub'},sub));}
   function valCor(d){return d==null?'var(--muted)':d<0?'var(--red)':d<=30?'var(--red)':d<=60?'var(--amber)':d<=90?'var(--ink)':'var(--muted)';}
 
-  return h('div',null,
-    h('style',null,'.imp-f{display:flex;flex-direction:column;gap:3px;font-size:11px;color:var(--muted)}.imp-f input,.imp-f select{width:110px}'+
-      '.imp-chip{border:1px solid var(--border);background:var(--surface);border-radius:20px;padding:3px 10px;font-size:12px;cursor:pointer}'+
-      '.imp-chip.on{background:var(--wine);color:#fff;border-color:var(--wine)}.imp-cont{border:1px solid var(--border);border-radius:10px;padding:10px 12px;min-width:200px;background:var(--surface)}'+
-      '.imp-sit{display:inline-block;font-size:10px;font-weight:700;border-radius:10px;padding:1px 7px;border:1px solid currentColor;white-space:nowrap}'+
-      '.imp-det td{background:var(--surface2)!important;font-size:12px}'),
-    h(HubToolbar,{titulo:'Compras importação',hub:sug,ts:sug.data.sync&&sug.data.sync.vendas,onExport:exportar}),
-    // 1. fornecedor + premissas
-    h('div',{className:'card',style:{display:'flex',flexWrap:'wrap',gap:14,alignItems:'flex-end',marginBottom:12}},
-      h('label',{className:'imp-f'},'Fornecedor',
-        h('select',{value:forn,style:{width:260},onChange:function(e){save(Object.assign({},all,{forn:e.target.value}));setMarcaF([]);}},
-          fornList.map(function(f){return h('option',{key:f,value:f},f);}),h('option',{value:'*'},'Todos os fornecedores'))),
+  var SITS=['comprar','ruptura','escoar','ok','semvenda','nao'];
+  var maisFiltros=valF||curva||marcaF.length;
+  return h('div',{className:'imp'},
+    h('style',null,
+      '.imp select,.imp input{width:auto}'+
+      '.imp-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}.imp-top h1{margin:0}'+
+      '.imp-forn{font-size:14px;font-weight:600;padding:6px 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface);max-width:280px}'+
+      '.imp-bar{display:flex;flex-wrap:wrap;align-items:stretch;background:var(--surface);border:1px solid var(--border);border-radius:12px;margin-bottom:14px;overflow:hidden}'+
+      '.imp-k{padding:12px 18px;border-right:1px solid var(--border);cursor:pointer;min-width:150px;flex:1}.imp-k:last-child{border-right:none}'+
+      '.imp-k:hover{background:var(--surface2)}.imp-k.on{box-shadow:inset 0 -3px 0 var(--wine)}'+
+      '.imp-k .l{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}.imp-k .v{font-size:20px;font-weight:700;margin-top:2px}.imp-k .s{font-size:11px;color:var(--muted)}'+
+      '.imp-line{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:12px;color:var(--muted);margin-bottom:10px}'+
+      '.imp-pill{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border);border-radius:20px;padding:3px 10px;background:var(--surface);color:var(--ink);font-size:12px}'+
+      '.imp-tabs{display:flex;gap:2px;flex-wrap:wrap}.imp-tab{border:none;background:none;padding:6px 10px;font-size:13px;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent}'+
+      '.imp-tab.on{color:var(--ink);font-weight:700;border-bottom-color:var(--wine)}.imp-tab b{font-weight:600;color:var(--faint,#999);margin-left:4px;font-size:11px}'+
+      '.imp-chip{border:1px solid var(--border);background:var(--surface);border-radius:20px;padding:2px 10px;font-size:12px;cursor:pointer}.imp-chip.on{background:var(--wine);color:#fff;border-color:var(--wine)}'+
+      '.imp-prem{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end;padding:12px 14px;border:1px dashed var(--border);border-radius:10px;margin-bottom:12px}'+
+      '.imp-prem label{display:flex;flex-direction:column;gap:3px;font-size:11px;color:var(--muted)}.imp-prem input{width:90px}'+
+      '.imp-sit{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}'+
+      '.imp-cob{height:5px;background:var(--surface2);border-radius:3px;margin-top:3px;width:90px;margin-left:auto}.imp-cob>div{height:100%;border-radius:3px}'+
+      '.imp-det td{background:var(--surface2)!important;font-size:12px}.imp-mini{font-size:10.5px;color:var(--muted)}'),
+    // topo: título + fornecedor + ações
+    h('div',{className:'imp-top'},
+      h('h1',null,'Compras importação'),
+      h('select',{className:'imp-forn',value:forn,onChange:function(e){save(Object.assign({},all,{forn:e.target.value}));setMarcaF([]);}},
+        fornList.map(function(f){return h('option',{key:f,value:f},f);}),h('option',{value:'*'},'Todos os fornecedores')),
+      h('span',{style:{flex:1}}),
+      h('span',{className:'tag-pill ok',title:'Último sync do SiG'},'SiG · '+horaSync(sug.data.sync&&sug.data.sync.vendas)),
+      h('button',{className:'btn btn-sm',onClick:exportar},'⬇ Excel'),
+      h('button',{className:'btn btn-sm',onClick:function(){sug.load();val.load();imp.load();}},'↻')),
+    // linha: premissas + a caminho (compacto)
+    h('div',{className:'imp-line'},
+      h('button',{className:'imp-pill',style:{cursor:'pointer'},onClick:function(){setVerPrem(!verPrem);},title:'Editar premissas deste fornecedor'},
+        '⚙ ',num(prem.fator,1)+'× sazonalidade · '+prem.lead+' dias até o estoque · cobre '+num(prem.cob,1)+' meses · orçamento '+mon(prem.orc)),
+      procs.map(function(p){return h('span',{key:p.id,className:'imp-pill',title:(p.container||'')+' · '+num(p.caixas)+' cx · '+p.itens+' itens'+(p.etd?' · embarque '+fmtData(p.etd):'')},
+        '🚢 '+p.op+' · '+(p.ata?'no porto '+fmtData(p.ata):'chega '+fmtData(p.eta))+' · '+(p.moeda==='USD'?'US$ ':'€ ')+Math.round((p.fob||0)/1000)+' mil',
+        p.sem_sku?h('span',{style:{color:'var(--amber)'},title:p.sem_sku+' itens sem código do SiG não entram como "a caminho"'},' ⚠'+p.sem_sku):null);}),
+      !procs.length?h('span',null,'Nenhum contêiner a caminho deste fornecedor'):null),
+    verPrem?h('div',{className:'imp-prem'},
       pinp('Sazonalidade (×)','fator',0.1,'Multiplica o giro dos últimos 90 dias (Páscoa/jan–mar ≈ 1,6)'),
-      pinp('Prazo até o estoque (dias)','lead',5,'Pedido → produção → navio → liberação → estoque'),
-      pinp('Cobertura alvo (meses)','cob',0.5,'Quantos meses o contêiner novo deve cobrir depois de chegar'),
+      pinp('Dias até o estoque','lead',5,'Pedido → produção → navio → liberação → estoque'),
+      pinp('Cobertura (meses)','cob',0.5,'Quantos meses o contêiner novo deve cobrir depois de chegar'),
       pinp('Orçamento ('+sim.trim()+')','orc',1000,'Valor FOB do contêiner'),
-      /milka/i.test(prem.marcas.join(' ')+forn)?pinp('Barra Milka ('+sim.trim()+'/un)','precoBarra',0.01,'Preço FOB por barra; 0 = preço do catálogo'):null,
-      h('button',{className:'btn btn-sm',onClick:function(){setVerPrem(!verPrem);}},verPrem?'▲ Marcas':'▼ Marcas incluídas')),
-    verPrem?h('div',{className:'card',style:{marginBottom:12,fontSize:12}},
-      h('div',{className:'mut',style:{marginBottom:6}},'Além dos produtos do catálogo deste fornecedor, incluir estas marcas (ex.: barras Milka do catálogo da Navigator compradas pela BBG):'),
-      h('div',{style:{display:'flex',flexWrap:'wrap',gap:6}},['Kinder','Milka','Toblerone','Oreo','Ferrero','Nutella','Toffifee','Lotus','Bolci','Outras'].map(function(m){
-        return h('button',{key:m,className:'imp-chip'+(prem.marcas.indexOf(m)>=0?' on':''),onClick:function(){toggleMarcaPrem(m);}},m);}))):null,
-    // 2. contêineres a caminho do fornecedor
-    h('div',{style:{marginBottom:12}},
-      h('div',{style:{fontSize:12,fontWeight:700,color:'var(--muted)',textTransform:'uppercase',letterSpacing:'.05em',marginBottom:6}},'Contêineres a caminho · '+(forn==='*'?'todos':forn)),
-      procs.length?h('div',{style:{display:'flex',gap:10,flexWrap:'wrap'}},procs.map(function(p){
-        var cheg=p.ata?'chegou ao porto '+fmtData(p.ata):p.eta?'previsão '+fmtData(p.eta):'sem data';
-        return h('div',{key:p.id,className:'imp-cont'},
-          h('div',{style:{fontWeight:700,fontSize:13}},p.op),
-          h('div',{className:'mut',style:{fontSize:11}},(p.container||'sem nº de contêiner')+' · '+p.forn),
-          h('div',{style:{fontSize:12,marginTop:4}},(p.moeda==='USD'?'US$ ':'€ ')+Math.round(p.fob||0).toLocaleString('pt-BR')+' · '+num(p.caixas)+' cx · '+p.itens+' itens'),
-          h('div',{style:{fontSize:12,color:p.ata?'var(--green)':'var(--ink)'}},cheg+(p.etd?' · embarque '+fmtData(p.etd):'')),
-          p.sem_sku?h('div',{style:{fontSize:11,color:'var(--amber)'}},'⚠ '+p.sem_sku+' itens sem código do SiG (não entram como "a caminho")'):null);
-      })):h('div',{className:'card note'},'Nenhum contêiner em andamento deste fornecedor no Amora Import.')),
-    // 3. resumo
-    h('div',{className:'metrics',style:{marginBottom:12}},
-      card('Contêiner sugerido',mon(tot.eur),num(pct)+'% do orçamento · '+num(tot.cx)+' cx · '+tot.itens+' itens',tot.eur>prem.orc*1.05?'var(--red)':null,function(){setSit(sit==='comprar'?'':'comprar');},sit==='comprar'),
-      card('Pedir até',tot.atras?'já!':dt(tot.data),tot.atras?tot.atras+' itens já deviam ter sido pedidos':'data do item mais urgente',tot.atras?'var(--red)':null,function(){setSit(sit==='ruptura'?'':'ruptura');},sit==='ruptura'),
-      card('Acaba antes de chegar',num(tot.cont.ruptura||0),'produtos sem cobertura até o próximo contêiner','var(--red)',function(){setSit(sit==='ruptura'?'':'ruptura');},sit==='ruptura'),
-      card('Escoar antes de recomprar',num(tot.cont.escoar||0),'risco de validade: '+fmtMi(tot.risco),'var(--amber)',function(){setSit(sit==='escoar'?'':'escoar');},sit==='escoar')),
-    // 4. filtros
-    h('div',{className:'card',style:{display:'flex',flexWrap:'wrap',gap:10,alignItems:'center',marginBottom:8}},
-      h('input',{placeholder:'Buscar produto, marca ou código',value:busca,onChange:function(e){setBusca(e.target.value);},style:{width:230}}),
-      h('select',{value:sit,onChange:function(e){setSit(e.target.value);}},h('option',{value:''},'Todas as situações'),
-        Object.keys(IMP_SIT).map(function(k){return h('option',{key:k,value:k},IMP_SIT[k].l+' ('+(tot.cont[k]||0)+')');})),
+      pinp('Barra Milka ('+sim.trim()+'/un)','precoBarra',0.01,'Preço FOB por barra; 0 = preço do catálogo'),
+      h('div',{style:{display:'flex',flexDirection:'column',gap:4}},h('span',{style:{fontSize:11,color:'var(--muted)'}},'Incluir marcas de outros catálogos'),
+        h('div',{style:{display:'flex',flexWrap:'wrap',gap:4}},['Kinder','Milka','Toblerone','Oreo','Ferrero','Nutella','Toffifee','Lotus','Bolci'].map(function(m){
+          return h('button',{key:m,className:'imp-chip'+(prem.marcas.indexOf(m)>=0?' on':''),onClick:function(){toggleMarcaPrem(m);}},m);})))):null,
+    // indicadores (uma barra só, clicáveis)
+    h('div',{className:'imp-bar'},
+      h('div',{className:'imp-k'+(sit==='comprar'?' on':''),onClick:function(){setSit(sit==='comprar'?'':'comprar');}},
+        h('div',{className:'l'},'Contêiner sugerido'),h('div',{className:'v',style:{color:tot.eur>prem.orc*1.05?'var(--red)':'var(--ink)'}},mon(tot.eur)),
+        h('div',{className:'s'},num(pct)+'% do orçamento · '+tot.itens+' itens · '+num(tot.cx)+' cx')),
+      h('div',{className:'imp-k'+(sit==='ruptura'?' on':''),onClick:function(){setSit(sit==='ruptura'?'':'ruptura');}},
+        h('div',{className:'l'},'Pedir até'),h('div',{className:'v',style:{color:tot.atras?'var(--red)':'var(--ink)'}},tot.atras?'já':dt(tot.data)),
+        h('div',{className:'s'},tot.atras?tot.atras+' itens acabam antes de um contêiner novo chegar':'item mais urgente')),
+      h('div',{className:'imp-k'+(sit==='escoar'?' on':''),onClick:function(){setSit(sit==='escoar'?'':'escoar');}},
+        h('div',{className:'l'},'Escoar antes de recomprar'),h('div',{className:'v',style:{color:'var(--amber)'}},fmtMi(tot.risco)),
+        h('div',{className:'s'},(tot.cont.escoar||0)+' produtos com lote que não vende até vencer'))),
+    // filtros: abas por situação + busca + mais filtros
+    h('div',{style:{display:'flex',alignItems:'flex-end',gap:10,flexWrap:'wrap',borderBottom:'1px solid var(--border)',marginBottom:8}},
+      h('div',{className:'imp-tabs'},
+        h('button',{className:'imp-tab'+(!sit?' on':''),onClick:function(){setSit('');}},'Todos',h('b',null,linhas.length)),
+        SITS.filter(function(k){return tot.cont[k];}).map(function(k){return h('button',{key:k,className:'imp-tab'+(sit===k?' on':''),onClick:function(){setSit(k);}},
+          h('span',{className:'imp-sit',style:{background:IMP_SIT[k].c}}),IMP_SIT[k].l,h('b',null,tot.cont[k]));})),
+      h('span',{style:{flex:1}}),
+      h('input',{placeholder:'Buscar…',value:busca,onChange:function(e){setBusca(e.target.value);},style:{width:180,marginBottom:6}}),
+      h('button',{className:'btn btn-sm',style:{marginBottom:6},onClick:function(){setAbertos(Object.assign({},abertos,{_f:!abertos._f}));}},(maisFiltros?'● ':'')+'Filtros')),
+    abertos._f||maisFiltros?h('div',{className:'imp-line'},
       h('select',{value:valF,onChange:function(e){setValF(e.target.value);}},h('option',{value:''},'Validade: todas'),
-        h('option',{value:'30'},'Lote vence em até 30 dias'),h('option',{value:'60'},'Lote vence em até 60 dias'),h('option',{value:'90'},'Lote vence em até 90 dias'),h('option',{value:'risco'},'Com sobra até vencer')),
+        h('option',{value:'30'},'Lote vence em até 30 dias'),h('option',{value:'60'},'em até 60 dias'),h('option',{value:'90'},'em até 90 dias'),h('option',{value:'risco'},'Com sobra até vencer')),
       h('select',{value:curva,onChange:function(e){setCurva(e.target.value);}},h('option',{value:''},'Curva: todas'),['A','B','C'].map(function(c){return h('option',{key:c,value:c},'Curva '+c);}),h('option',{value:'sem'},'Sem curva')),
-      h('div',{style:{display:'flex',flexWrap:'wrap',gap:4}},marcaList.map(function(m){var on=marcaF.indexOf(m)>=0;
-        return h('button',{key:m,className:'imp-chip'+(on?' on':''),onClick:function(){setMarcaF(on?marcaF.filter(function(x){return x!==m;}):marcaF.concat([m]));}},m);})),
-      (busca||sit||valF||curva||marcaF.length)?h('button',{className:'btn btn-sm',onClick:function(){setBusca('');setSit('');setValF('');setCurva('');setMarcaF([]);}},'Limpar filtros'):null,
-      h('span',{className:'mut',style:{marginLeft:'auto',fontSize:12}},vis.length+' de '+linhas.length+' produtos')),
-    // 5. tabela
+      marcaList.map(function(m){var on=marcaF.indexOf(m)>=0;
+        return h('button',{key:m,className:'imp-chip'+(on?' on':''),onClick:function(){setMarcaF(on?marcaF.filter(function(x){return x!==m;}):marcaF.concat([m]));}},m);}),
+      maisFiltros?h('button',{className:'btn btn-sm',onClick:function(){setValF('');setCurva('');setMarcaF([]);}},'Limpar'):null):null,
+    // tabela enxuta
     h('div',{className:'card',style:{padding:0,overflowX:'auto'}},
       h('table',{className:'tbl'},
         h('thead',null,h('tr',null,
           h(ThSort,{label:'Produto',k:'desc',sort:sort,setSort:setSort}),
-          h(ThSort,{label:'Situação',k:'sit',sort:sort,setSort:setSort}),
           h(ThSort,{label:'Venda/mês',k:'dem',sort:sort,setSort:setSort,num:true}),
-          h(ThSort,{label:'Estoque',k:'est',sort:sort,setSort:setSort,num:true}),
-          h(ThSort,{label:'A caminho',k:'trans',sort:sort,setSort:setSort,num:true}),
           h(ThSort,{label:'Cobertura',k:'cob',sort:sort,setSort:setSort,num:true}),
-          h(ThSort,{label:'Validade (SiG)',k:'proxDias',sort:sort,setSort:setSort,num:true}),
+          h(ThSort,{label:'Validade',k:'proxDias',sort:sort,setSort:setSort,num:true}),
           h(ThSort,{label:'Pedir até',k:'pedirTs',sort:sort,setSort:setSort}),
-          h('th',{className:'num'},'Sugerido'),h('th',{className:'num'},'Pedido (cx)'),
-          h(ThSort,{label:'Total',k:'eur',sort:sort,setSort:setSort,num:true}),h('th',null,''))),
+          h('th',{className:'num'},'Pedido (cx)'),
+          h(ThSort,{label:'Total',k:'eur',sort:sort,setSort:setSort,num:true}))),
         h('tbody',null,vis.reduce(function(acc,l){
           var aberto=!!abertos[l.id];var s=IMP_SIT[l.sit];
+          var alvo=prem.lead/30.4+prem.cob;var w=l.cob==null?0:Math.min(100,l.cob/alvo*100);
+          var corCob=l.cob==null?'var(--muted)':l.cob<prem.lead/30.4?'var(--red)':l.cob<alvo?'var(--amber)':'var(--green)';
           var atrasado=l.pedirAte&&l.pedirAte<hoje&&(l.sit==='comprar'||l.sit==='ruptura');
-          acc.push(h('tr',{key:l.id,style:l.nao?{opacity:.55}:null},
-            h('td',{style:{cursor:'pointer'},onClick:function(){var a=Object.assign({},abertos);a[l.id]=!aberto;setAbertos(a);},title:'Ver lotes e contêineres'},
-              h('div',{style:{fontWeight:600}},(aberto?'▾ ':'▸ ')+l.desc),
-              h('div',{className:'mut',style:{fontSize:11}},l.marca+' · '+l.cod+' · '+l.unCx+' un/cx'+(l.curva?' · curva '+l.curva:''))),
-            h('td',null,h('span',{className:'imp-sit',style:{color:s.c}},s.l)),
-            h('td',{className:'num'},num(l.dem),h('div',{className:'mut',style:{fontSize:10}},num(l.dem/l.unCx,1)+' cx')),
-            h('td',{className:'num'},num(l.est)),
-            h('td',{className:'num'},l.trans?num(l.trans):'—',l.eta?h('div',{className:'mut',style:{fontSize:10}},'chega '+fmtData(l.eta)):null),
-            h('td',{className:'num',style:{color:l.cob==null?'var(--muted)':l.cob<prem.lead/30.4?'var(--red)':l.cob<prem.lead/30.4+1?'var(--amber)':l.cob>8?'var(--blue)':'var(--ink)'}},l.cob==null?'—':num(l.cob,1)+' m'),
+          acc.push(h('tr',{key:l.id,style:l.nao?{opacity:.5}:null},
+            h('td',{style:{cursor:'pointer'},onClick:function(){var a=Object.assign({},abertos);a[l.id]=!aberto;setAbertos(a);}},
+              h('div',{style:{fontWeight:600}},h('span',{className:'imp-sit',style:{background:s.c},title:s.l}),l.desc),
+              h('div',{className:'imp-mini',style:{marginLeft:14}},s.l+' · '+l.marca+' · '+l.cod+' · '+l.unCx+' un/cx'+(aberto?' ▾':' ▸'))),
+            h('td',{className:'num'},num(l.dem),h('div',{className:'imp-mini'},num(l.dem/l.unCx,1)+' cx')),
+            h('td',{className:'num',title:'Estoque '+num(l.est)+' + a caminho '+num(l.trans)+' un'},
+              h('span',{style:{color:corCob,fontWeight:600}},l.cob==null?'—':num(l.cob,1)+' m'),
+              h('div',{className:'imp-cob'},h('div',{style:{width:w+'%',background:corCob}})),
+              h('div',{className:'imp-mini'},'est '+num(l.est)+(l.trans?' + '+num(l.trans):''))),
             h('td',{className:'num',style:{color:valCor(l.proxDias)}},l.prox?fmtData(l.prox.validade):'—',
-              l.prox?h('div',{style:{fontSize:10}},l.prox.dias+' dias'+(l.risco>0?' · sobra '+num(l.risco)+' un':'')):null),
-            h('td',{style:{color:atrasado?'var(--red)':'var(--ink)',fontWeight:atrasado?700:400}},(l.sit==='comprar'||l.sit==='ruptura')?(atrasado?'já!':dt(l.pedirAte)):'—'),
-            h('td',{className:'num mut'},l.sit==='nao'||l.sit==='escoar'||l.sit==='semvenda'?'—':num(l.sugCx)),
-            h('td',{className:'num'},h('input',{type:'number',min:0,value:l.manual?all.manual[l.id]:'',placeholder:String(l.cx||0),style:{width:70,textAlign:'right',fontWeight:l.manual?700:400},
+              l.prox?h('div',{className:'imp-mini',style:{color:l.risco>0?'var(--red)':undefined}},l.risco>0?'sobra '+num(l.risco)+' un':l.prox.dias+' dias'):null),
+            h('td',{style:{color:atrasado?'var(--red)':'var(--ink)',fontWeight:atrasado?700:400}},(l.sit==='comprar'||l.sit==='ruptura')?(atrasado?'já':dt(l.pedirAte)):h('span',{className:'mut'},'—')),
+            h('td',{className:'num'},l.sit==='nao'?h('button',{className:'btn btn-sm',onClick:function(){toggleNao(l);},title:'Voltar a sugerir compra'},'↺ reativar'):
+              h('input',{type:'number',min:0,value:l.manual?all.manual[l.id]:'',placeholder:l.sit==='escoar'?'escoar':String(l.cx||0),style:{width:64,textAlign:'right',fontWeight:l.manual?700:400},
               onChange:function(e){setManual(l.id,e.target.value);}})),
-            h('td',{className:'num'},l.cx>0?mon(l.eur):'—'),
-            h('td',null,h('button',{className:'btn btn-sm',title:l.nao?'Voltar a sugerir compra':'Não recomprar (sai do portfólio)',onClick:function(){toggleNao(l);}},l.nao?'↺':'✕'))));
-          if(aberto)acc.push(h('tr',{key:l.id+'-d',className:'imp-det'},h('td',{colSpan:12},
-            h('div',{style:{display:'flex',gap:24,flexWrap:'wrap',padding:'4px 0'}},
+            h('td',{className:'num'},l.cx>0?mon(l.eur):h('span',{className:'mut'},'—'))));
+          if(aberto)acc.push(h('tr',{key:l.id+'-d',className:'imp-det'},h('td',{colSpan:7},
+            h('div',{style:{display:'flex',gap:28,flexWrap:'wrap',padding:'4px 0 4px 14px'}},
               h('div',null,h('b',null,'Lotes no SiG'),l.lotes.length?h('table',{style:{marginTop:4}},h('tbody',null,l.lotes.map(function(x,i){
-                return h('tr',{key:i},h('td',null,x.lote),h('td',{style:{color:valCor(x.dias)}},fmtData(x.validade)+' ('+x.dias+' d)'),h('td',{className:'num'},num(x.qtd)+' un'),
-                  h('td',{className:'num',style:{color:x.sobra>0?'var(--red)':'var(--muted)'}},x.sobra>0?'sobra '+num(x.sobra)+' un':'vende antes'));}))):h('div',{className:'mut'},'Sem lote em estoque.')),
-              h('div',null,h('b',null,'A caminho'),Object.keys(l.opsQ).length?h('div',{style:{marginTop:4}},Object.keys(l.opsQ).map(function(o){return h('div',{key:o},o+': '+num(l.opsQ[o])+' un ('+num(l.opsQ[o]/l.unCx,1)+' cx)');})):h('div',{className:'mut'},'Nada a caminho.')),
-              h('div',null,h('b',null,'Conta'),h('div',{className:'mut',style:{marginTop:4,maxWidth:420}},
-                'Venda 90d '+num(l.q90)+' un ÷ 3 × '+prem.fator+' = '+num(l.dem)+' un/mês. Precisa cobrir '+num(prem.lead/30.4,1)+' meses até chegar + '+prem.cob+' meses = '+num(l.dem*(prem.lead/30.4+prem.cob))+
-                ' un; menos estoque '+num(l.est)+' e a caminho '+num(l.trans)+(l.excesso?'. Há sobra de validade: escoar antes de recomprar.':' → '+num(l.sugCx)+' cx.')))))));
+                return h('tr',{key:i},h('td',{style:{paddingRight:10}},x.lote),h('td',{style:{color:valCor(x.dias),paddingRight:10}},fmtData(x.validade)+' · '+x.dias+' d'),h('td',{className:'num',style:{paddingRight:10}},num(x.qtd)+' un'),
+                  h('td',{style:{color:x.sobra>0?'var(--red)':'var(--muted)'}},x.sobra>0?'sobra '+num(x.sobra)+' un':'vende antes'));}))):h('div',{className:'mut'},'Sem lote em estoque.')),
+              h('div',null,h('b',null,'A caminho'),Object.keys(l.opsQ).length?h('div',{style:{marginTop:4}},Object.keys(l.opsQ).map(function(o){return h('div',{key:o},o+': '+num(l.opsQ[o]/l.unCx,1)+' cx');})):h('div',{className:'mut'},'Nada.')),
+              h('div',null,h('b',null,'Como chegou no número'),h('div',{className:'mut',style:{marginTop:4,maxWidth:440}},
+                'Venda 90d '+num(l.q90)+' un ÷ 3 × '+prem.fator+' = '+num(l.dem)+' un/mês · precisa de '+num(l.dem*(prem.lead/30.4+prem.cob))+' un ('+num(prem.lead/30.4,1)+' meses até chegar + '+prem.cob+' de cobertura) − estoque '+num(l.est)+' − a caminho '+num(l.trans)+
+                (l.excesso?' · tem sobra de validade: escoar antes.':' = '+num(l.sugCx)+' cx sugeridas.'))),
+              h('div',null,h('button',{className:'btn btn-sm',onClick:function(){toggleNao(l);}},l.nao?'↺ Voltar a comprar':'✕ Não recomprar'))))));
           return acc;},[])))),
-    h('div',{className:'mut',style:{fontSize:11,marginTop:8}},'Demanda = venda dos últimos 90 dias no SiG (caixa + unidade, sem bonificação) × sazonalidade. Estoque = RS + Boeng. ',
-      'A caminho = processos em andamento no Amora Import (só itens com código do SiG). Validade = lote mais próximo no SiG; "sobra" = o que não vende até vencer no giro atual. ',
-      'Nutella entra como "não recomprar" (Ferrero Brasil). Ajustes de quantidade e premissas ficam salvos por fornecedor.')
+    h('div',{className:'mut',style:{fontSize:11,marginTop:8}},'Venda/mês = últimos 90 dias no SiG × sazonalidade. Cobertura = (estoque RS + Boeng + a caminho) ÷ venda/mês; a barra enche ao atingir prazo + cobertura alvo. ',
+      'Clique no produto para ver lotes, contêineres e a conta.')
   );
 }
 
