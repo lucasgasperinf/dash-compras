@@ -2452,6 +2452,7 @@ function FornecedoresHub({fornecedores,setFornecedores,onFornecedor}){
 
 
 
+
 // ── COMPRAS IMPORTAÇÃO: planejamento do próximo contêiner (por fornecedor) ──
 // Junta: giro 90d e estoque (Hub/SiG, por família) + lotes/validade (Hub) + catálogo FOB e contêineres a caminho (Amora Import).
 var IMP_PREM_PADRAO={fator:1.6,fatorDepois:1,lead:100,cob:3,orc:130000,precoBarra:0,margemMin:35};
@@ -2460,7 +2461,7 @@ var IMP_FORN_PADRAO={
   'Navigator M.Pilaciński S.K.':{fator:1.6,fatorDepois:1,lead:100,cob:3,orc:130000,precoBarra:0,marcas:['Milka','Lotus']},
   'BOLCI ÇİKOLATA A.Ş':{fator:1.6,fatorDepois:1,lead:90,cob:3,orc:110000,precoBarra:0,marcas:['Bolci']}
 };
-function impCfgAll(){var c=store.get('imp_plano')||{};return {forn:c.forn||'Big Brands Group Meftah S.K.A.',prem:c.prem||{},naoRecomprar:c.naoRecomprar||{},manual:c.manual||{}};}
+function impCfgAll(){var c=store.get('imp_plano')||{};return {forn:c.forn||'Big Brands Group Meftah S.K.A.',prem:c.prem||{},naoRecomprar:c.naoRecomprar||{},manual:c.manual||{},extra:c.extra||{}};}
 function impPrem(all,forn){var p=IMP_FORN_PADRAO[forn]||{};return Object.assign({},IMP_PREM_PADRAO,{marcas:[]},p,all.prem[forn]||{});}
 function impMarcaDe(desc){
   var d=norm(desc);
@@ -2472,7 +2473,7 @@ function impLimpa(d){return String(d||'').replace(/^\[IMP[^\]]*\]\s*-\s*/,'').re
 function impBase(sug,val,imp,forn,prem,all){
   var itens=(sug&&sug.itens)||[],lotes=(val&&val.lotes)||[],prods=(imp&&imp.produtos)||[],trans=(imp&&imp.transito)||[];
   var fam={},byCod={};
-  itens.forEach(function(s){[s.cod,s.compra_cod].concat(String(s.cods||'').split(',')).forEach(function(c){c=String(c||'').trim();if(c)byCod[c]=s;});});
+  itens.forEach(function(s){[s.cod,s.compra_cod].concat(String(s.cods||'').split(/[\s,;]+/)).forEach(function(c){c=String(c||'').trim();if(c)byCod[c]=s;});});
   prods.forEach(function(p){
     var s=byCod[String(p.sku)];if(!s)return;
     var m=impMarcaDe(s.desc||p.desc);
@@ -2494,6 +2495,8 @@ function impBase(sug,val,imp,forn,prem,all){
     f.lotes.push({lote:l.lote,validade:l.validade,dias:l.dias,qtd:qu,sobra:su>0?su:0,sobraR:(+l.sobra||0)*(+l.custo||0)});
     if(l.dias>=0&&su>0){f.risco+=su;f.riscoR+=(+l.sobra||0)*(+l.custo||0);}
   });
+  // a caminho informado à mão (itens novos do contêiner ainda sem código do SiG, ex.: Schoko Bons 100g no lugar do 125g)
+  Object.keys(fam).forEach(function(id){var x=all.extra&&all.extra[id];if(x&&+x.un>0){fam[id].trans+=+x.un;fam[id].opsQ[(x.obs||'informado à mão')]=(fam[id].opsQ[(x.obs||'informado à mão')]||0)+(+x.un);}});
   var hoje=Date.now();
   return Object.keys(fam).map(function(id){var f=fam[id];
     f.lotes.sort(function(a,b){return String(a.validade).localeCompare(String(b.validade));});
@@ -2567,6 +2570,7 @@ function ComprasImportacao(){
   function pinp(lbl,k,step,tip){return h('label',{title:tip,className:'imp-f'},lbl,
     h('input',{type:'number',step:step||'any',value:prem[k],onChange:function(e){var o={};o[k]=parseFloat(e.target.value)||0;setPrem(o);}}));}
   function setManual(id,v){var m=Object.assign({},all.manual);if(v===''||v==null)delete m[id];else m[id]=v;save(Object.assign({},all,{manual:m}));}
+  function setExtra(id,un,obs){var e=Object.assign({},all.extra);if(!(+un>0))delete e[id];else e[id]={un:+un,obs:obs||'informado à mão'};save(Object.assign({},all,{extra:e}));}
   function toggleNao(l){var n=Object.assign({},all.naoRecomprar);n[l.id]=!l.nao;save(Object.assign({},all,{naoRecomprar:n}));}
   function toggleMarcaPrem(m){var ms=prem.marcas.slice();var i=ms.indexOf(m);if(i>=0)ms.splice(i,1);else ms.push(m);setPrem({marcas:ms});}
   function exportar(){
@@ -2701,7 +2705,9 @@ function ComprasImportacao(){
               h('div',null,h('b',null,'Lotes no SiG'),l.lotes.length?h('table',{style:{marginTop:4}},h('tbody',null,l.lotes.map(function(x,i){
                 return h('tr',{key:i},h('td',{style:{paddingRight:10}},x.lote),h('td',{style:{color:valCor(x.dias),paddingRight:10}},fmtData(x.validade)+' · '+x.dias+' d'),h('td',{className:'num',style:{paddingRight:10}},num(x.qtd)+' un'),
                   h('td',{style:{color:x.sobra>0?'var(--red)':'var(--muted)'}},x.sobra>0?'sobra '+num(x.sobra)+' un':'vende antes'));}))):h('div',{className:'mut'},'Sem lote em estoque.')),
-              h('div',null,h('b',null,'A caminho'),Object.keys(l.opsQ).length?h('div',{style:{marginTop:4}},Object.keys(l.opsQ).map(function(o){return h('div',{key:o},o+': '+num(l.opsQ[o]/l.unCx,1)+' cx');})):h('div',{className:'mut'},'Nada.')),
+              h('div',null,h('b',null,'A caminho'),Object.keys(l.opsQ).length?h('div',{style:{marginTop:4}},Object.keys(l.opsQ).map(function(o){return h('div',{key:o},o+': '+num(l.opsQ[o]/l.unCx,1)+' cx');})):h('div',{className:'mut'},'Nada.'),
+                h('div',{style:{marginTop:6,fontSize:11}},'Somar a caminho (un) — item novo sem código no SiG: ',
+                  h('input',{type:'number',min:0,style:{width:80},defaultValue:(all.extra[l.id]&&all.extra[l.id].un)||'',onBlur:function(e){setExtra(l.id,e.target.value,'item novo sem código (à mão)');}}))),
               h('div',null,h('b',null,'Margem 90d'),h('div',{className:'mut',style:{marginTop:4}},l.margem==null?'Sem venda':('Preço médio '+brl2(l.precoMed)+'/un · custo atual '+brl2(l.custoUn)+'/un · margem '+num(l.margem,1)+'%'+(l.margemBaixa?' — abaixo do mínimo: provável venda em liquidação/FIFO, não recomprar sem revisar o preço':'')))),
               h('div',null,h('b',null,'Como chegou no número'),h('div',{className:'mut',style:{marginTop:4,maxWidth:440}},
                 'Venda 90d '+num(l.q90)+' un ÷ 3 = '+num(l.q90/3)+' un/mês. Até chegar: '+num(prem.lead/30.4,1)+' meses × '+prem.fator+'; depois: '+prem.cob+' meses × '+(prem.fatorDepois!=null?prem.fatorDepois:1)+' = precisa de '+num(l.precisa)+' un − estoque '+num(l.est)+' − a caminho '+num(l.trans)+
