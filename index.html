@@ -2451,13 +2451,14 @@ function FornecedoresHub({fornecedores,setFornecedores,onFornecedor}){
 // ── APP ────────────────────────────────────────────────────────────────────
 
 
+
 // ── COMPRAS IMPORTAÇÃO: planejamento do próximo contêiner (por fornecedor) ──
 // Junta: giro 90d e estoque (Hub/SiG, por família) + lotes/validade (Hub) + catálogo FOB e contêineres a caminho (Amora Import).
-var IMP_PREM_PADRAO={fator:1.6,lead:100,cob:4,orc:130000,precoBarra:0,margemMin:35};
+var IMP_PREM_PADRAO={fator:1.6,fatorDepois:1,lead:100,cob:3,orc:130000,precoBarra:0,margemMin:35};
 var IMP_FORN_PADRAO={
-  'Big Brands Group Meftah S.K.A.':{fator:1.6,lead:100,cob:4,orc:130000,precoBarra:0.84,marcas:['Kinder','Milka','Toblerone','Oreo','Ferrero','Nutella','Toffifee']},
-  'Navigator M.Pilaciński S.K.':{fator:1.6,lead:100,cob:4,orc:130000,precoBarra:0,marcas:['Milka','Lotus']},
-  'BOLCI ÇİKOLATA A.Ş':{fator:1.6,lead:90,cob:4,orc:110000,precoBarra:0,marcas:['Bolci']}
+  'Big Brands Group Meftah S.K.A.':{fator:1.6,fatorDepois:1,lead:100,cob:3,orc:130000,precoBarra:0.84,marcas:['Kinder','Milka','Toblerone','Oreo','Ferrero','Nutella','Toffifee']},
+  'Navigator M.Pilaciński S.K.':{fator:1.6,fatorDepois:1,lead:100,cob:3,orc:130000,precoBarra:0,marcas:['Milka','Lotus']},
+  'BOLCI ÇİKOLATA A.Ş':{fator:1.6,fatorDepois:1,lead:90,cob:3,orc:110000,precoBarra:0,marcas:['Bolci']}
 };
 function impCfgAll(){var c=store.get('imp_plano')||{};return {forn:c.forn||'Big Brands Group Meftah S.K.A.',prem:c.prem||{},naoRecomprar:c.naoRecomprar||{},manual:c.manual||{}};}
 function impPrem(all,forn){var p=IMP_FORN_PADRAO[forn]||{};return Object.assign({},IMP_PREM_PADRAO,{marcas:[]},p,all.prem[forn]||{});}
@@ -2476,7 +2477,7 @@ function impBase(sug,val,imp,forn,prem,all){
     var s=byCod[String(p.sku)];if(!s)return;
     var m=impMarcaDe(s.desc||p.desc);
     var doForn=p.forn===forn;
-    if(forn!=='*'&&!doForn&&prem.marcas.indexOf(m)<0)return;
+    if(forn!=='*'){ if(prem.marcas.length){ if(prem.marcas.indexOf(m)<0)return; } else if(!doForn)return; }
     var f=fam[s.id];
     if(!f){f=fam[s.id]={id:s.id,cod:s.compra_cod||s.cod,desc:impLimpa(s.compra_desc||s.desc),marca:m,curva:s.curva||'',
       est:+s.est||0,q90:+s.q90||0,v90:+s.v90||0,custoUn:+s.custo_un||0,ult:s.ult,unCx:+p.un_cx||+s.compra_fator||1,fobCx:+p.custo_cx||0,moeda:p.moeda,
@@ -2509,11 +2510,13 @@ function impBase(sug,val,imp,forn,prem,all){
     var margem=f.v90>0&&f.custoUn>0?(1-f.custoUn*f.q90/f.v90)*100:null;   // margem bruta média dos últimos 90 dias (custo atual)
     var precoMed=f.q90>0?f.v90/f.q90:null;
     var margemBaixa=margem!=null&&margem<(prem.margemMin||0);
-    var nec=dem*(prem.lead/30.4+prem.cob)-disp;
+    var base=f.q90/3, fd=prem.fatorDepois!=null?prem.fatorDepois:1;
+    var precisa=base*prem.fator*(prem.lead/30.4)+base*fd*prem.cob;   // até chegar (com sazonalidade) + cobertura depois de chegar
+    var nec=precisa-disp;
     var sugCx=nao||excesso||margemBaixa||!(dem>0)?0:Math.max(0,Math.ceil(nec/f.unCx));
     var man=all.manual[id];var temMan=man!=null&&man!=='';var cx=temMan?+man:sugCx;
     var sit=nao?'nao':excesso?'escoar':margemBaixa?'margem':!(dem>0)?'semvenda':cob<prem.lead/30.4?'ruptura':cx>0?'comprar':'ok';
-    return Object.assign(f,{margem:margem,precoMed:precoMed,margemBaixa:margemBaixa,dem:dem,disp:disp,cob:cob,ruptura:ruptura,pedirAte:pedirAte,pedirTs:pedirAte?+pedirAte:null,nao:nao,excesso:excesso,
+    return Object.assign(f,{precisa:precisa,margem:margem,precoMed:precoMed,margemBaixa:margemBaixa,dem:dem,disp:disp,cob:cob,ruptura:ruptura,pedirAte:pedirAte,pedirTs:pedirAte?+pedirAte:null,nao:nao,excesso:excesso,
       sugCx:sugCx,cx:cx,manual:temMan,fobCxEf:fobCx,eur:cx*fobCx,prox:prox,proxDias:prox?prox.dias:null,sit:sit,novo:!(f.q90>0)});
   });
 }
@@ -2614,13 +2617,14 @@ function ComprasImportacao(){
     // linha: premissas + a caminho (compacto)
     h('div',{className:'imp-line'},
       h('button',{className:'imp-pill',style:{cursor:'pointer'},onClick:function(){setVerPrem(!verPrem);},title:'Editar premissas deste fornecedor'},
-        '⚙ ',num(prem.fator,1)+'× sazonalidade · '+prem.lead+' dias até o estoque · cobre '+num(prem.cob,1)+' meses · margem mín. '+num(prem.margemMin)+'% · orçamento '+mon(prem.orc)),
+        '⚙ ',num(prem.fator,1)+'× até chegar, '+num(prem.fatorDepois!=null?prem.fatorDepois:1,1)+'× depois · '+prem.lead+' dias até o estoque · cobre '+num(prem.cob,1)+' meses · margem mín. '+num(prem.margemMin)+'% · orçamento '+mon(prem.orc)),
       procs.map(function(p){return h('span',{key:p.id,className:'imp-pill',title:(p.container||'')+' · '+num(p.caixas)+' cx · '+p.itens+' itens'+(p.etd?' · embarque '+fmtData(p.etd):'')},
         '🚢 '+p.op+' · '+(p.ata?'no porto '+fmtData(p.ata):'chega '+fmtData(p.eta))+' · '+(p.moeda==='USD'?'US$ ':'€ ')+Math.round((p.fob||0)/1000)+' mil',
         p.sem_sku?h('span',{style:{color:'var(--amber)'},title:p.sem_sku+' itens sem código do SiG não entram como "a caminho"'},' ⚠'+p.sem_sku):null);}),
       !procs.length?h('span',null,'Nenhum contêiner a caminho deste fornecedor'):null),
     verPrem?h('div',{className:'imp-prem'},
-      pinp('Sazonalidade (×)','fator',0.1,'Multiplica o giro dos últimos 90 dias (Páscoa/jan–mar ≈ 1,6)'),
+      pinp('Sazonalidade até chegar (×)','fator',0.1,'Multiplica o giro de 90 dias no período até o contêiner chegar (Páscoa ≈ 1,6)'),
+      pinp('Sazonalidade depois (×)','fatorDepois',0.1,'Multiplica o giro nos meses que o contêiner novo vai cobrir (abr–jul ≈ 1,0)'),
       pinp('Dias até o estoque','lead',5,'Pedido → produção → navio → liberação → estoque'),
       pinp('Cobertura (meses)','cob',0.5,'Quantos meses o contêiner novo deve cobrir depois de chegar'),
       pinp('Orçamento ('+sim.trim()+')','orc',1000,'Valor FOB do contêiner'),
@@ -2700,7 +2704,7 @@ function ComprasImportacao(){
               h('div',null,h('b',null,'A caminho'),Object.keys(l.opsQ).length?h('div',{style:{marginTop:4}},Object.keys(l.opsQ).map(function(o){return h('div',{key:o},o+': '+num(l.opsQ[o]/l.unCx,1)+' cx');})):h('div',{className:'mut'},'Nada.')),
               h('div',null,h('b',null,'Margem 90d'),h('div',{className:'mut',style:{marginTop:4}},l.margem==null?'Sem venda':('Preço médio '+brl2(l.precoMed)+'/un · custo atual '+brl2(l.custoUn)+'/un · margem '+num(l.margem,1)+'%'+(l.margemBaixa?' — abaixo do mínimo: provável venda em liquidação/FIFO, não recomprar sem revisar o preço':'')))),
               h('div',null,h('b',null,'Como chegou no número'),h('div',{className:'mut',style:{marginTop:4,maxWidth:440}},
-                'Venda 90d '+num(l.q90)+' un ÷ 3 × '+prem.fator+' = '+num(l.dem)+' un/mês · precisa de '+num(l.dem*(prem.lead/30.4+prem.cob))+' un ('+num(prem.lead/30.4,1)+' meses até chegar + '+prem.cob+' de cobertura) − estoque '+num(l.est)+' − a caminho '+num(l.trans)+
+                'Venda 90d '+num(l.q90)+' un ÷ 3 = '+num(l.q90/3)+' un/mês. Até chegar: '+num(prem.lead/30.4,1)+' meses × '+prem.fator+'; depois: '+prem.cob+' meses × '+(prem.fatorDepois!=null?prem.fatorDepois:1)+' = precisa de '+num(l.precisa)+' un − estoque '+num(l.est)+' − a caminho '+num(l.trans)+
                 (l.excesso?' · tem sobra de validade: escoar antes.':' = '+num(l.sugCx)+' cx sugeridas.'))),
               h('div',null,h('button',{className:'btn btn-sm',onClick:function(){toggleNao(l);}},l.nao?'↺ Voltar a comprar':'✕ Não recomprar'))))));
           return acc;},[])),
