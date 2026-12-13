@@ -2459,9 +2459,11 @@ function FornecedoresHub({fornecedores,setFornecedores,onFornecedor}){
 var IMP_PREM_PADRAO={fator:1.6,fatorDepois:1,lead:100,cob:3,orc:130000,precoBarra:0,margemMin:35};
 var IMP_FORN_PADRAO={
   'Big Brands Group Meftah S.K.A.':{fator:1.6,fatorDepois:1,lead:100,cob:3,orc:130000,precoBarra:0.84,marcas:['Kinder','Milka','Toblerone','Oreo','Ferrero','Nutella','Toffifee']},
-  'Navigator M.Pilaciński S.K.':{fator:1.6,fatorDepois:1,lead:100,cob:3,orc:130000,precoBarra:0,marcas:['Milka','Lotus']},
+  'Navigator M.Pilaciński S.K.':{fator:1,fatorDepois:1,lead:100,cob:3,orc:130000,precoBarra:0,marcas:['Lotus']},   // 13/12: Milka só pela BBG; Lotus não volta (margem baixa, pouco giro)
   'BOLCI ÇİKOLATA A.Ş':{fator:1.6,fatorDepois:1,lead:90,cob:3,orc:110000,precoBarra:0,marcas:['Bolci']}
 };
+var IMP_DONO_MILKA='Big Brands Group Meftah S.K.A.';
+var IMP_NAO_TRAZER=['Nutella','Lotus'];   // Nutella: Ferrero Brasil importa em 2027; Lotus: Lucas 13/12, margem baixa e pouco giro
 function impCfgAll(){var c=store.get('imp_plano')||{};return {forn:c.forn||'Big Brands Group Meftah S.K.A.',prem:c.prem||{},naoRecomprar:c.naoRecomprar||{},manual:c.manual||{},extra:c.extra||{}};}
 function impPrem(all,forn){var p=IMP_FORN_PADRAO[forn]||{};return Object.assign({},IMP_PREM_PADRAO,{marcas:[]},p,all.prem[forn]||{});}
 function impMarcaDe(desc){
@@ -2479,7 +2481,8 @@ function impBase(sug,val,imp,forn,prem,all){
     var s=byCod[String(p.sku)];if(!s)return;
     var m=impMarcaDe(s.desc||p.desc);
     var doForn=p.forn===forn;
-    if(forn!=='*'){ if(prem.marcas.length){ if(prem.marcas.indexOf(m)<0)return; } else if(!doForn)return; }
+    if(forn!=='*'){ if(prem.marcas.length){ if(prem.marcas.indexOf(m)<0)return; } else if(!doForn)return; }
+    if(m==='Milka'&&forn!=='*'&&forn!==IMP_DONO_MILKA)return;   // Milka só entra no plano da BBG (Lucas 13/12)
     var f=fam[s.id];
     if(!f){f=fam[s.id]={id:s.id,cod:s.compra_cod||s.cod,desc:impLimpa(s.compra_desc||s.desc),marca:m,curva:s.curva||'',
       est:+s.est||0,q90:+s.q90||0,v90:+s.v90||0,custoUn:+s.custo_un||0,ult:s.ult,unCx:+p.un_cx||+s.compra_fator||1,fobCx:+p.custo_cx||0,moeda:p.moeda,
@@ -2510,7 +2513,7 @@ function impBase(sug,val,imp,forn,prem,all){
     var cob=dem>0?disp/dem:null;
     var ruptura=dem>0?new Date(hoje+cob*30.4*864e5):null;
     var pedirAte=ruptura?new Date(ruptura-prem.lead*864e5):null;
-    var nao=all.naoRecomprar[id]!=null?!!all.naoRecomprar[id]:f.marca==='Nutella';
+    var nao=all.naoRecomprar[id]!=null?!!all.naoRecomprar[id]:IMP_NAO_TRAZER.indexOf(f.marca)>=0;
     var excesso=f.risco>0;
     var margem=f.v90>0&&f.custoUn>0?(1-f.custoUn*f.q90/f.v90)*100:null;   // margem bruta média dos últimos 90 dias (custo atual)
     var precoMed=f.q90>0?f.v90/f.q90:null;
