@@ -2453,6 +2453,7 @@ function FornecedoresHub({fornecedores,setFornecedores,onFornecedor}){
 
 
 
+
 // ── COMPRAS IMPORTAÇÃO: planejamento do próximo contêiner (por fornecedor) ──
 // Junta: giro 90d e estoque (Hub/SiG, por família) + lotes/validade (Hub) + catálogo FOB e contêineres a caminho (Amora Import).
 var IMP_PREM_PADRAO={fator:1.6,fatorDepois:1,lead:100,cob:3,orc:130000,precoBarra:0,margemMin:35};
@@ -2515,7 +2516,9 @@ function impBase(sug,val,imp,forn,prem,all){
     var margemBaixa=margem!=null&&margem<(prem.margemMin||0);
     var base=f.q90/3, fd=prem.fatorDepois!=null?prem.fatorDepois:1;
     var precisa=base*prem.fator*(prem.lead/30.4)+base*fd*prem.cob;   // até chegar (com sazonalidade) + cobertura depois de chegar
-    var nec=precisa-disp;
+    var dispUtil=Math.max(0,disp-f.risco);   // o que vence sem vender não cobre a demanda
+    var nec=precisa-dispUtil;
+    if(excesso&&nec>0)excesso=false;       // tem sobra num lote, mas o resto acaba antes do próximo contêiner: comprar mesmo assim
     var sugCx=nao||excesso||margemBaixa||!(dem>0)?0:Math.max(0,Math.ceil(nec/f.unCx));
     var man=all.manual[id];var temMan=man!=null&&man!=='';var cx=temMan?+man:sugCx;
     var sit=nao?'nao':excesso?'escoar':margemBaixa?'margem':!(dem>0)?'semvenda':cob<prem.lead/30.4?'ruptura':cx>0?'comprar':'ok';
