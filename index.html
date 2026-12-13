@@ -2483,7 +2483,7 @@ function impBase(sug,val,imp,forn,prem,all){
     var f=fam[s.id];
     if(!f){f=fam[s.id]={id:s.id,cod:s.compra_cod||s.cod,desc:impLimpa(s.compra_desc||s.desc),marca:m,curva:s.curva||'',
       est:+s.est||0,q90:+s.q90||0,v90:+s.v90||0,custoUn:+s.custo_un||0,ult:s.ult,unCx:+p.un_cx||+s.compra_fator||1,fobCx:+p.custo_cx||0,moeda:p.moeda,
-      forns:{},trans:0,eta:null,opsQ:{},risco:0,riscoR:0,lotes:[]};}
+      forns:{},trans:0,eta:null,opsQ:{},risco:0,riscoR:0,venc:0,lotes:[]};}
     f.forns[p.forn]=1;
     if(doForn&&+p.custo_cx>0){f.fobCx=+p.custo_cx;f.unCx=+p.un_cx||f.unCx;f.moeda=p.moeda;}
   });
@@ -2494,7 +2494,8 @@ function impBase(sug,val,imp,forn,prem,all){
     var qu=l.qtd_un!=null?+l.qtd_un:(+l.qtd||0)*(+l.fator||1);if(!(qu>0))return;
     var su=l.sobra_un!=null?+l.sobra_un:(+l.sobra||0)*(+l.fator||1);
     f.lotes.push({lote:l.lote,validade:l.validade,dias:l.dias,qtd:qu,sobra:su>0?su:0,sobraR:(+l.sobra||0)*(+l.custo||0)});
-    if(l.dias>=0&&su>0){f.risco+=su;f.riscoR+=(+l.sobra||0)*(+l.custo||0);}
+    if(l.dias>=0&&su>0){f.risco+=su;f.riscoR+=(+l.sobra||0)*(+l.custo||0);}
+    if(l.dias<0)f.venc+=qu;   // vencido: está no estoque do SiG mas não vende
   });
   // a caminho informado à mão (itens novos do contêiner ainda sem código do SiG, ex.: Schoko Bons 100g no lugar do 125g)
   Object.keys(fam).forEach(function(id){var x=all.extra&&all.extra[id];if(x&&+x.un>0){fam[id].trans+=+x.un;fam[id].opsQ[(x.obs||'informado à mão')]=(fam[id].opsQ[(x.obs||'informado à mão')]||0)+(+x.un);}});
@@ -2505,7 +2506,7 @@ function impBase(sug,val,imp,forn,prem,all){
     var barra=/milka/i.test(f.desc)&&/barra/i.test(f.desc);
     var fobCx=barra&&prem.precoBarra>0?prem.precoBarra*f.unCx:f.fobCx;
     var dem=f.q90/3*prem.fator;
-    var disp=f.est+f.trans;
+    var disp=Math.max(0,f.est-f.venc)+f.trans;   // estoque vencido não cobre demanda
     var cob=dem>0?disp/dem:null;
     var ruptura=dem>0?new Date(hoje+cob*30.4*864e5):null;
     var pedirAte=ruptura?new Date(ruptura-prem.lead*864e5):null;
