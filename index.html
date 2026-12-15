@@ -627,7 +627,7 @@ function LoginScreen({denied,onLogout}){
 }
 
 // ── HEADER ────────────────────────────────────────────────────────────────
-function Header({email,onLogout,tab}){
+function Header({email,onLogout}){
   var hoje=new Date().toLocaleDateString('pt-BR',{weekday:'short',day:'2-digit',month:'short'});
   return h('header',{className:'app-h'},
     h('div',{className:'logo'},
@@ -639,7 +639,6 @@ function Header({email,onLogout,tab}){
     h('div',{className:'header-right'},
       h('span',{className:'header-date'},hoje),
       h(SyncDot),
-      h('a',{className:'hd-link',href:'https://amora-processos.netlify.app/treinamentos?app=compras&tela='+encodeURIComponent(tab||''),target:'_blank',rel:'noopener',title:'Abre a aula desta tela no Treinamentos (Amora Processos)'},'🎓 Aprender esta tela'),
       h('a',{className:'hd-link',href:PORTAL_URL,title:'Voltar ao Portal Amora'},'← Portal'),
       h('span',{className:'user-chip',title:email},email.split('@')[0]),
       h('button',{className:'btn btn-sm',onClick:onLogout},'Sair')
@@ -2803,7 +2802,7 @@ function App(){
   };
 
   return h('div',null,
-    h(Header,{email:email,onLogout:handleLogout,tab:tab}),
+    h(Header,{email:email,onLogout:handleLogout}),
     h('div',{className:'page'},
      h('div',{className:'shell'+(mini?' recolhido':'')},
       h(SideNav,{tab:tab,setTab:irPara,badges:badges,mini:mini,setMini:setMini}),
