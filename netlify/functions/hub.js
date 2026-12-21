@@ -22,6 +22,9 @@ const IMP_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsI
 exports.handler = async function (event) {
   const headers = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
   const q = (event.queryStringParameters || {}).q;
+  // O Portal Finanças (Bônus e PLR) lê só o prêmio e as fotos do Compras
+  const orig = (event.headers || {}).origin || '';
+  if (['premio', 'fotos'].includes(q) && /^https:\/\/(amorafinancas\.netlify\.app|[a-z0-9-]+--amorafinancas\.netlify\.app)$/.test(orig)) headers['Access-Control-Allow-Origin'] = orig;
   const rpc = RPCS[q];
   const base = q === 'importados' ? IMP_URL : HUB_URL, key = q === 'importados' ? IMP_ANON : HUB_ANON;
   if (!rpc) return { statusCode: 400, headers, body: JSON.stringify({ error: 'consulta inválida' }) };
