@@ -683,6 +683,7 @@ function horaSync(ts){return ts?new Date(ts).toLocaleTimeString('pt-BR',{hour:'2
 function PainelHub({hub,err,loading,onRefresh,setTab,tv}){
   var valRef=useRef(null);
   var pedHub=useHub('pedidos');var impHub=useHub('importados');var sugHubP=useHub('sugestao');useSitVer();
+  var sugP=useSugItens();var pe=useMemo(function(){return sugP.itens.length?perdaExcesso(sugP.itens):null;},[sugP.itens]);
   var estTs=hub&&hub.sync?hub.sync.estoque:null;
   var velho=estTs&&(Date.now()-new Date(estTs))>2*3600000;
 
@@ -742,6 +743,17 @@ function PainelHub({hub,err,loading,onRefresh,setTab,tv}){
         h('span',null,'A ',fmtN(cv.A&&cv.A.itens),h('span',{className:'mut',style:{fontWeight:400}},' · B '+fmtN(cv.B&&cv.B.itens)+' · C '+fmtN(cv.C&&cv.C.itens))),
         'A = '+fmtMi(cv.A&&cv.A.valor)+' (80% da venda)',null,'Curva por valor vendido nos últimos 90 dias')
     ),
+    pe?h('div',{className:'metrics'},
+      metric(pe.perda.dia>0?'alert':'','Venda perdida (estimada)',fmtMi(pe.perda.dia*30)+' por mês',
+        fmtMi(pe.perda.dia)+' por dia · '+fmtN(pe.perda.n)+' itens zerados ('+fmtN(pe.perda.a)+' curva A) · ≈ '+fmtMi(pe.perda.acum)+' desde que zeraram',
+        tv?null:function(){setTab('analises');},'Itens que venderam nos últimos 90 dias e estão com estoque zero (família: unidade + caixas). Venda média por dia × 30. Itens fora de compra não entram. Importados: '+fmtMi(pe.perda.imp*30)+' por mês. É estimativa: a média de 90 dias já inclui os dias sem estoque, então tende a ficar abaixo do real'),
+      metric(pe.exc.v>0?'wine':'','Estoque em excesso',fmtMi(pe.exc.v),'acima de '+EXC_DIAS+' dias de cobertura · '+fmtN(pe.exc.n)+' itens · '+(pe.est?Math.round(pe.exc.v/pe.est*100):0)+'% do estoque',
+        tv?null:function(){setTab('analises');},'Parte do estoque (a custo) que passa de '+EXC_DIAS+' dias de venda média. Importados: '+fmtMi(pe.exc.imp)+'; nacionais: '+fmtMi(pe.exc.v-pe.exc.imp)),
+      metric(pe.parado.v>0?'alert':'','Estoque parado',fmtMi(pe.parado.v),fmtN(pe.parado.n)+' itens com estoque e nenhuma venda em 90 dias',
+        tv?null:function(){setTab('analises');},'Estoque a custo de itens sem nenhuma venda nos últimos 90 dias. Importados: '+fmtMi(pe.parado.imp)),
+      metric('','Cobertura média',pe.cobMedia!=null?Math.round(pe.cobMedia)+' dias':'—','estoque total ÷ consumo por dia, a custo',null,
+        'Quantos dias o estoque todo (a custo) dura no ritmo de venda dos últimos 90 dias')
+    ):null,
     h('div',{className:'grid2'},
       h('div',{className:'card flush'},
         h('div',{className:'card-h'},h('h2',null,'Curva A em ruptura'),
@@ -2399,6 +2411,29 @@ function RupturaHub({onAbrirSugestao}){
   );
 }
 
+// ── VENDA PERDIDA e ESTOQUE EM EXCESSO (por família: unidade + caixas) ──
+// Venda perdida = itens com venda em 90 dias e estoque zero (fora de compra não conta): venda média/dia × dias.
+//   "Desde que zerou" usa os dias desde a última venda (até 90). É estimativa: a média de 90 dias já inclui dias sem estoque.
+// Excesso = estoque acima de EXC_DIAS dias de cobertura, a custo. Parado = estoque de item sem nenhuma venda em 90 dias.
+var EXC_DIAS=90;
+function perdaExcesso(itens){
+  var r={perda:{n:0,dia:0,acum:0,a:0,imp:0,lista:[]},exc:{n:0,v:0,imp:0,lista:[]},parado:{n:0,v:0,imp:0},est:0,consDia:0};
+  itens.forEach(function(x){
+    var cu=+x.custo_un||0,ev=Math.max(0,x.estP||0)*cu,imp=/^\[IMP/.test(x.desc||'');
+    r.est+=ev;if(x.giro>0)r.consDia+=x.giro*cu;
+    if(x.giro>0&&x.estP<=0&&!x.fora){
+      var vd=(x.v90||0)/90,d=diasDesde(x.ult);d=d==null?0:Math.min(90,d);
+      r.perda.n++;r.perda.dia+=vd;r.perda.acum+=vd*d;if(x.curva==='A')r.perda.a++;if(imp)r.perda.imp+=vd;
+      r.perda.lista.push({x:x,dia:vd,dias:d,imp:imp});
+    }
+    if(x.giro>0){var ex=Math.max(0,x.estP-x.giro*EXC_DIAS)*cu;
+      if(ex>0){r.exc.n++;r.exc.v+=ex;if(imp)r.exc.imp+=ex;r.exc.lista.push({x:x,v:ex,cob:x.estP/x.giro,imp:imp,parado:false});}}
+    else if(x.estP>0&&ev>0){r.parado.n++;r.parado.v+=ev;if(imp)r.parado.imp+=ev;r.exc.lista.push({x:x,v:ev,cob:null,imp:imp,parado:true});}
+  });
+  r.perda.lista.sort(function(a,b){return b.dia-a.dia;});r.exc.lista.sort(function(a,b){return b.v-a.v;});
+  r.cobMedia=r.consDia>0?r.est/r.consDia:null;
+  return r;
+}
 // ── ANÁLISES (seção do Painel) ───────────────────────────────────────────
 function fornNome(x){return x.fornF||(/^\[IMP/.test(x.desc||'')?'Importação (sem OC)':'Sem fornecedor');}
 function useSugItens(){
@@ -2432,11 +2467,41 @@ function AnalisesPainel({setTab,onFornecedor}){
       f.itens++;f.v90+=x.v90||0;f.est+=x.estP*(x.custo_un||0);f.oc+=x.emOcValor;if(x.qtd>0){f.comprar+=x.valor;f.nComprar++;}});
     return Object.values(m).sort(function(a,b){return b.v90-a.v90;});
   },[itens]);
+  var pe=useMemo(function(){return itens.length?perdaExcesso(itens):null;},[itens]);
+  var [vePerda,setVePerda]=useState(10),[veExc,setVeExc]=useState(10);
+  function expPerda(){exportRows('Venda perdida',pe.perda.lista.map(function(l){var x=l.x;return {'Código':x.cod,'Produto':x.desc,'Curva':x.curva||'','Fornecedor':fornNome(x),'Venda/dia (R$)':Math.round(l.dia),'Venda/mês (R$)':Math.round(l.dia*30),'Dias sem venda':l.dias,'Perdido desde que zerou (R$)':Math.round(l.dia*l.dias),'A caminho (un)':x.emOc,'Importado':l.imp?'sim':''};}));}
+  function expExc(){exportRows('Estoque em excesso',pe.exc.lista.map(function(l){var x=l.x;return {'Código':x.cod,'Produto':x.desc,'Curva':x.curva||'','Fornecedor':fornNome(x),'Estoque (un)':x.estP,'Giro/dia (un)':Math.round(x.giro*10)/10,'Cobertura (d)':l.cob==null?'sem venda':Math.round(l.cob),'Excesso a custo (R$)':Math.round(l.v),'Situação':l.parado?'parado (sem venda 90d)':'acima de '+EXC_DIAS+' dias','Importado':l.imp?'sim':''};}));}
   if(!s.hub.data)return h('div',{className:'card note',style:{marginTop:12}},s.hub.err?'Análises: não consegui ler o Hub ('+s.hub.err+').':'Carregando análises…');
   var maxN=Math.max.apply(null,faixas.map(function(f){return f.n;}).concat([1]));
   var totV=forn.reduce(function(a,f){return a+f.v90;},0);
   var top=forn.slice(0,12);
-  return h('div',{className:'grid2',style:{marginTop:14}},
+  var nomeCel=function(x,sub){return h('td',{style:{width:'100%',maxWidth:0}},h('div',{style:{overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'},title:x.desc},x.desc),h('div',{className:'mut',style:{fontSize:11,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},sub));};
+  var blocoPE=pe?h('div',{className:'grid2',style:{marginTop:14}},
+    h('div',{className:'card flush'},
+      h('div',{className:'card-h'},h('h2',null,'Venda perdida'),h('span',{className:'tag-pill',title:'Venda média por dia dos itens zerados × 30'},fmtMi(pe.perda.dia*30)+'/mês · '+fmtN(pe.perda.n)+' itens'),
+        h('button',{className:'btn btn-sm',onClick:expPerda,title:'Baixar a lista completa em Excel'},h(Ico,{n:'xls'}),' Excel')),
+      h('div',{style:{overflowX:'auto'}},h('table',{className:'tbl'},
+        h('thead',null,h('tr',null,h('th',null,'Produto'),h('th',{className:'num',title:'Venda média por dia × 30'},'Por mês'),h('th',{className:'num',title:'Dias desde a última venda (até 90)'},'Sem estoque'),h('th',{className:'num',title:'OC aberta ou importação a caminho, em unidades'},'A caminho'))),
+        h('tbody',null,pe.perda.lista.slice(0,vePerda).map(function(l){var x=l.x;
+          return h('tr',{key:x.id||x.cod},nomeCel(x,x.cod+' · '+fornNome(x)+(x.curva?' · curva '+x.curva:'')),
+            h('td',{className:'num',style:{fontWeight:600,color:'var(--red)'}},fmtMi(l.dia*30)),
+            h('td',{className:'num'},l.dias?'há '+l.dias+'d':'hoje'),
+            h('td',{className:'num',style:{color:x.emOc>0?'var(--blue)':'var(--red)'}},x.emOc>0?fmtN(x.emOc)+' un':'nada'));})))),
+      pe.perda.lista.length>vePerda?h('div',{style:{padding:'8px 14px'}},h('button',{className:'btn btn-sm',onClick:function(){setVePerda(vePerda+20);}},'Ver mais')):null,
+      h('p',{className:'note',style:{padding:'0 14px 12px'}},'Estimativa: venda média dos últimos 90 dias de itens que hoje estão com estoque zero (unidade + caixas juntos). Como a média já inclui dias sem estoque, o número real tende a ser maior. Itens marcados como fora de compra não entram.')),
+    h('div',{className:'card flush'},
+      h('div',{className:'card-h'},h('h2',null,'Estoque em excesso e parado'),h('span',{className:'tag-pill',title:'Excesso acima de '+EXC_DIAS+' dias + parado'},fmtMi(pe.exc.v+pe.parado.v)+' a custo'),
+        h('button',{className:'btn btn-sm',onClick:expExc,title:'Baixar a lista completa em Excel'},h(Ico,{n:'xls'}),' Excel')),
+      h('div',{style:{overflowX:'auto'}},h('table',{className:'tbl'},
+        h('thead',null,h('tr',null,h('th',null,'Produto'),h('th',{className:'num',title:'Estoque ÷ venda média por dia'},'Cobertura'),h('th',{className:'num',title:'Estoque acima de '+EXC_DIAS+' dias de cobertura (ou todo o estoque, se não vende), a custo'},'Excesso'))),
+        h('tbody',null,pe.exc.lista.slice(0,veExc).map(function(l){var x=l.x;
+          return h('tr',{key:x.id||x.cod},nomeCel(x,x.cod+' · '+fornNome(x)+' · '+fmtN(x.estP)+' un'),
+            h('td',{className:'num',style:{color:l.parado?'var(--red)':'inherit'}},l.parado?'sem venda':l.cob>=730?'+2 anos':Math.round(l.cob)+'d'),
+            h('td',{className:'num',style:{fontWeight:600,color:'var(--wine)'}},fmtMi(l.v)));})))),
+      pe.exc.lista.length>veExc?h('div',{style:{padding:'8px 14px'}},h('button',{className:'btn btn-sm',onClick:function(){setVeExc(veExc+20);}},'Ver mais')):null,
+      h('p',{className:'note',style:{padding:'0 14px 12px'}},'Excesso = estoque que passa de '+EXC_DIAS+' dias de venda média (só a parte de cima, a custo). Parado = item com estoque e nenhuma venda em 90 dias. Antes de recomprar esses itens, escoar (promoção, troca, venda direta).'))
+  ):null;
+  return h('div',null,h('div',{className:'grid2',style:{marginTop:14}},
     h('div',{className:'card flush'},
       h('div',{className:'card-h'},h('h2',null,'Cobertura do estoque'),h('span',{className:'tag-pill'},'itens com venda em 90 dias'),
         h('button',{className:'btn btn-sm',onClick:function(){setTab('estoque');}},'Ver Estoque →')),
@@ -2465,7 +2530,7 @@ function AnalisesPainel({setTab,onFornecedor}){
               f.nComprar?h('div',{className:'mut',style:{fontSize:10}},f.nComprar+' itens'):null));
         }))))
     )
-  );
+  ),blocoPE);
 }
 
 // ── FORNECEDORES (Hub + cadastro) ────────────────────────────────────────
