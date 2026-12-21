@@ -3191,7 +3191,7 @@ function OCsRupturaHub({foco,pedidos,setPedidos,setTab,showToast,fornecedores}){
         h(Seg,{value:diasCustom?'':dias,onChange:function(v){setDias(v);setDiasCustom('');},opts:[15,30,45,60,90].map(function(d){return{v:d,l:d+' dias'};})}),
         h('input',{type:'number',placeholder:'outro',value:diasCustom,onChange:function(e){setDiasCustom(e.target.value);},style:{width:70}}),
         h(Seg,{value:modo,onChange:setModo,opts:[{v:'rup',l:'Só ruptura',tip:'Estoque zerado e que vendeu nos últimos 90 dias'},{v:'quase',l:'+ vão romper em 15 dias',tip:'Aproveita o pedido: inclui itens do mesmo fornecedor com menos de 15 dias de cobertura (estoque + a caminho)'}]}),
-        h('label',{style:{fontSize:12,display:'inline-flex',gap:5,alignItems:'center',cursor:'pointer'},title:'Panetone, chocotone, linha de Natal/Páscoa: por padrão ficam fora fora da época'},
+        h('label',{style:{fontSize:12,display:'inline-flex',gap:5,alignItems:'center',cursor:'pointer'},title:'Panetone, chocotone, linha de Natal/Páscoa: por padrão ficam de fora fora da época'},
           h('input',{type:'checkbox',checked:comSaz,style:{width:'auto',margin:0},onChange:function(e){setComSaz(e.target.checked);}}),'Incluir sazonais'+(r.saz.length&&!comSaz?' ('+r.saz.length+' fora)':'')),
         h('input',{placeholder:'Buscar fornecedor ou produto…',value:busca,onChange:function(e){setBusca(e.target.value);},style:{flex:'1 1 180px',maxWidth:260}}),
         h('button',{className:'btn btn-sm',style:{marginLeft:'auto'},onClick:function(){imprimirOCs(grupos.filter(function(g){return g.itens.length;}),diasEf);}},'🖨 PDF de todas'),
