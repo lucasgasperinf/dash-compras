@@ -2600,7 +2600,8 @@ function Sparkline({pts,k,fmt}){
       h('circle',{cx:X(i),cy:Y(v),r:8,fill:'transparent'},h('title',null,fmtData(pts[i].dia)+': '+fmt(v))),
       last?h('circle',{cx:X(i),cy:Y(v),r:3.5,fill:'var(--wine)',stroke:'#fff',strokeWidth:2,style:{pointerEvents:'none'}}):null);}));
 }
-function TendenciaCompras(){
+function TendenciaCompras({setTab,itens,pe}){
+  var vh=useHub('validade'),ph=useHub('painel');var [det,setDet]=useState(null);
   var fh=useHub('fotos');var [per,setPer]=useState(function(){return Number(localStorage.getItem('compras_tend_per'))||30;});
   var todas=(fh.data&&fh.data.fotos)||[];
   if(!fh.data)return fh.err?null:h('div',{className:'card note',style:{marginTop:14}},'Carregando tendência…');
@@ -2621,17 +2622,84 @@ function TendenciaCompras(){
         if(dl!=null&&a){var pc=Math.round(dl/Math.abs(a)*100);
           txt=dl===0?'igual à semana passada':(dl>0?'▲ ':'▼ ')+Math.abs(pc)+'% vs '+fmtData(sem.dia)+(m.bom?(dl*m.bom>0?' · melhorou':' · piorou'):'');}
         var cor=dl==null||!m.bom||dl===0?'var(--muted)':(dl*m.bom>0?'var(--green)':'var(--red)');
-        return h('div',{key:m.k,title:m.tip,style:{border:'1px solid var(--border)',borderRadius:8,padding:'10px 12px'}},
+        return h('div',{key:m.k,title:m.tip+' · clique para ver os itens',className:'click',onClick:function(){var d=detalheKpi(m.k,{itens:itens,pe:pe,lotes:(vh.data&&vh.data.lotes)||[],painel:ph.data,setTab:setTab});d.serie={pts:todas,k:m.k,fmt:m.fmt};setDet(d);},style:{border:'1px solid var(--border)',borderRadius:8,padding:'10px 12px',cursor:'pointer'}},
           h('div',{className:'mut',style:{fontSize:11.5,fontWeight:600}},m.l),
           h('div',{style:{fontSize:18,fontWeight:700,margin:'2px 0'}},m.fmt(v)),
           h('div',{style:{fontSize:11,color:cor,minHeight:15}},txt||(todas.length<2?'':'sem foto de 7 dias atrás')),
-          pts.length>1?h(Sparkline,{pts:pts,k:m.k,fmt:m.fmt}):null);
-      })));
+          pts.length>1?h(Sparkline,{pts:pts,k:m.k,fmt:m.fmt}):null,
+          h('div',{style:{fontSize:11,color:'var(--wine)',marginTop:4,fontWeight:600}},'Ver itens →'));
+      })),
+    h(DetalheModal,{d:det,onClose:function(){setDet(null);}}));
 }
 // ── VENDA PERDIDA e ESTOQUE EM EXCESSO (por família: unidade + caixas) ──
 // Venda perdida = itens com venda em 90 dias e estoque zero (fora de compra não conta): venda média/dia × dias.
 //   "Desde que zerou" usa os dias desde a última venda (até 90). É estimativa: a média de 90 dias já inclui dias sem estoque.
 // Excesso = estoque acima de EXC_DIAS dias de cobertura, a custo. Parado = estoque de item sem nenhuma venda em 90 dias.
+// ── DETALHE (modal genérico): lista de itens por trás de um indicador, com histórico diário e Excel ──
+function DetalheModal({d,onClose}){
+  var [ve,setVe]=useState(30);
+  if(!d)return null;
+  var L=d.linhas||[];
+  function exp(){exportRows(d.titulo,L.map(function(r){var o={};d.cols.forEach(function(c){o[c.l]=c.x?c.x(r):c.v(r);});return o;}));}
+  return h('div',{className:'modal-bg',onClick:function(e){if(e.target===e.currentTarget)onClose();}},
+    h('div',{className:'modal',style:{maxWidth:880,width:'94vw',maxHeight:'88vh',overflowY:'auto'}},
+      h('div',{className:'modal-hd'},
+        h('div',null,h('h2',{style:{fontSize:17,fontWeight:700,margin:0}},d.titulo),d.sub?h('div',{className:'mut',style:{fontSize:12,marginTop:2}},d.sub):null),
+        h('button',{onClick:onClose,title:'Fechar',style:{background:'none',border:'none',fontSize:22,color:'#d9bcc6',cursor:'pointer'}},'×')),
+      d.resumo?h('div',{style:{display:'flex',gap:10,flexWrap:'wrap',margin:'4px 0 12px'}},d.resumo.map(function(r,i){
+        return h('div',{key:i,style:{border:'1px solid var(--border)',borderRadius:8,padding:'8px 12px',minWidth:140}},
+          h('div',{className:'mut',style:{fontSize:11,fontWeight:600}},r[0]),h('div',{style:{fontSize:16,fontWeight:700}},r[1]));})):null,
+      d.serie&&d.serie.pts.length>1?h('div',{style:{marginBottom:12}},
+        h('div',{className:'mut',style:{fontSize:11.5,fontWeight:600,marginBottom:4}},'Histórico das fotos diárias'),
+        h('div',{style:{display:'flex',gap:6,flexWrap:'wrap'}},d.serie.pts.slice(-14).map(function(p){
+          return h('span',{key:p.dia,className:'tag-pill',style:{fontSize:11}},fmtData(p.dia)+': '+d.serie.fmt(p[d.serie.k]));}))):null,
+      h('div',{style:{display:'flex',alignItems:'center',gap:8,marginBottom:6}},
+        h('b',{style:{fontSize:13}},fmtN(L.length)+' '+(d.unidade||'itens')),
+        h('span',{style:{marginLeft:'auto'}}),
+        L.length?h('button',{className:'btn btn-sm',onClick:exp,title:'Baixar a lista completa em Excel'},h(Ico,{n:'xls'}),' Excel'):null,
+        d.acao?h('button',{className:'btn btn-sm btn-primary',onClick:function(){onClose();d.acao.fn();},title:d.acao.tip||''},d.acao.l):null),
+      L.length?h('div',{style:{overflowX:'auto'}},h('table',{className:'tbl'},
+        h('thead',null,h('tr',null,d.cols.map(function(c,i){return h('th',{key:i,className:c.num?'num':null,title:c.tip||''},c.l);}))),
+        h('tbody',null,L.slice(0,ve).map(function(r,j){return h('tr',{key:j},d.cols.map(function(c,i){
+          var v=c.v(r);return i===0?h('td',{key:i,style:{maxWidth:360}},h('div',{style:{overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'},title:String(v)},v),c.sub?h('div',{className:'mut',style:{fontSize:11}},c.sub(r)):null)
+            :h('td',{key:i,className:c.num?'num':null},v);}));})))):h('p',{className:'note'},d.vazio||'Nada nesta lista hoje.'),
+      L.length>ve?h('div',{style:{padding:'8px 0'}},h('button',{className:'btn btn-sm',onClick:function(){setVe(ve+50);}},'Ver mais ('+fmtN(L.length-ve)+')')):null,
+      d.nota?h('p',{className:'note',style:{marginTop:10}},d.nota):null));
+}
+function colProd(){return {l:'Produto',v:function(r){return (r.x||r).desc||(r.x||r).descricao||'';},x:function(r){return (r.x||r).desc||(r.x||r).descricao||'';},sub:function(r){var x=r.x||r;return (x.cod||x.codigo||'')+(x.curva?' · curva '+x.curva:'')+(x.fornF!==undefined?' · '+fornNome(x):'');}};}
+function detalheKpi(k,ctx){
+  var itens=ctx.itens||[],pe=ctx.pe,lotes=ctx.lotes||[],setTab=ctx.setTab;
+  var cob=function(x){return x.giro>0?Math.round(x.estP/x.giro):null;};
+  if(k==='perda_mes'){var L=(pe?pe.perda.lista:[]).slice().sort(function(a,b){return b.dia-a.dia;});
+    return {titulo:'Venda perdida (estimada)',sub:'Itens com venda em 90 dias e estoque zero, sem os fora de compra. Venda média por dia × 30.',linhas:L,
+      resumo:[['Por mês',fmtMi((pe?pe.perda.dia:0)*30)],['Importados',fmtMi((pe?pe.perda.imp:0)*30)],['Curva A zerados',fmtN(pe?pe.perda.a:0)]],
+      cols:[colProd(),{l:'Perda/mês',num:1,v:function(r){return fmtMi(r.dia*30);},x:function(r){return Math.round(r.dia*30);}},{l:'Zerado há',num:1,v:function(r){return r.dias+'d';}},{l:'A caminho',num:1,v:function(r){return r.x.emOc>0?fmtN(r.x.emOc)+' un':'nada';}}],
+      acao:{l:'Abrir OCs de ruptura →',fn:function(){setTab('ocsrup');}}};}
+  if(k==='curva_a_rup'){var C=caFiltrada(ctx.painel).lista||[];
+    return {titulo:'Curva A em ruptura',sub:'Itens curva A com estoque zero, sem os fora de compra.',linhas:C.slice().sort(function(a,b){return (+b.valor_90d||0)-(+a.valor_90d||0);}),
+      cols:[colProd(),{l:'Venda 90d',num:1,v:function(r){return fmtMi(r.valor_90d);},x:function(r){return +r.valor_90d||0;}},{l:'Qtd 90d',num:1,v:function(r){return fmtN(r.qtd_90d);}},{l:'Última venda',num:1,v:function(r){return fmtData(r.ultima_venda);}}],
+      acao:{l:'Ver na Ruptura →',fn:function(){setTab('ruptura');}}};}
+  if(k==='rup_sem_oc'){var R=itens.filter(function(x){return x.giro>0&&x.estP<=0&&!(x.emOc>0)&&!x.fora;}).sort(function(a,b){return (b.v90||0)-(a.v90||0);});
+    return {titulo:'Zerados sem nada a caminho',sub:'Venda em 90 dias, estoque zero e nenhuma OC nem importação a caminho.',linhas:R,
+      cols:[colProd(),{l:'Venda 90d',num:1,v:function(r){return fmtMi(r.v90);},x:function(r){return Math.round(r.v90||0);}},{l:'Última venda',num:1,v:function(r){return fmtData(r.ult);}}],
+      acao:{l:'Gerar as OCs →',fn:function(){setTab('ocsrup');}}};}
+  if(k==='excesso'){var E=(pe?pe.exc.lista:[]).filter(function(l){return !l.parado;}).sort(function(a,b){return b.v-a.v;});
+    return {titulo:'Estoque em excesso',sub:'Estoque acima de 90 dias de cobertura, a custo (só a parte que passa de 90 dias).',linhas:E,
+      resumo:[['Excesso',fmtMi(pe?pe.exc.v:0)],['Importados',fmtMi(pe?pe.exc.imp:0)],['Itens',fmtN(E.length)]],
+      cols:[colProd(),{l:'Excesso (custo)',num:1,v:function(r){return fmtMi(r.v);},x:function(r){return Math.round(r.v);}},{l:'Cobertura',num:1,v:function(r){return r.cob>=730?'+2 anos':Math.round(r.cob)+'d';}}],
+      acao:{l:'Ver no Estoque →',fn:function(){setTab('estoque');}}};}
+  if(k==='risco90'||k==='vencidos'){var V=k==='vencidos';
+    var LT=lotes.filter(function(l){return V?(l.dias<0&&+l.qtd>0):(l.dias>=0&&l.dias<=90&&+l.sobra>0);})
+      .map(function(l){return Object.assign({},l,{val:(V?+l.qtd:+l.sobra)*(+l.custo||0)});}).sort(function(a,b){return V?a.dias-b.dias:b.val-a.val;});
+    return {titulo:V?'Vencidos com saldo':'Validade: sobra em até 90 dias',unidade:'lotes',sub:V?'Lotes vencidos ainda com saldo no SiG, a custo: retirar da venda e dar destino.':'Lotes que vencem em até 90 dias e não vendem a tempo pelo giro atual, a custo.',linhas:LT,
+      cols:[{l:'Produto',v:function(r){return r.desc;},sub:function(r){return (r.cod_lote||r.cod)+' · lote '+r.lote;}},{l:'Vence',num:1,v:function(r){return fmtData(r.validade)+' ('+r.dias+'d)';}},
+        {l:V?'Saldo':'Sobra',num:1,v:function(r){return fmtN(V?r.qtd:r.sobra);}},{l:'Valor (custo)',num:1,v:function(r){return fmtMi(r.val);},x:function(r){return Math.round(r.val);}}],
+      acao:{l:'Abrir Validades →',fn:function(){setTab('validades');}}};}
+  var S=itens.filter(function(x){return x.estP>0;}).map(function(x){return {x:x,v:x.estP*(+x.custo_un||0),c:cob(x)};}).sort(function(a,b){return b.v-a.v;});
+  return {titulo:k==='cobertura'?'Cobertura do estoque, item a item':'Estoque total (custo)',sub:'Itens com estoque, do maior valor ao menor, com a cobertura em dias pelo giro de 90 dias.',linhas:S,
+    cols:[colProd(),{l:'Estoque (custo)',num:1,v:function(r){return fmtMi(r.v);},x:function(r){return Math.round(r.v);}},{l:'Estoque (un)',num:1,v:function(r){return fmtN(r.x.estP);}},{l:'Cobertura',num:1,v:function(r){return r.c==null?'sem venda':r.c>=730?'+2 anos':r.c+'d';}}],
+    acao:{l:'Ver no Estoque →',fn:function(){setTab('estoque');}}};
+}
 var EXC_DIAS=90;
 function perdaExcesso(itens){
   var r={perda:{n:0,dia:0,acum:0,a:0,imp:0,lista:[]},exc:{n:0,v:0,imp:0,lista:[]},parado:{n:0,v:0,imp:0},est:0,consDia:0};
@@ -2670,11 +2738,11 @@ function AnalisesPainel({setTab,onFornecedor}){
       {id:'15',l:'Até 15 dias',min:0,max:15,cor:'var(--red)'},
       {id:'30',l:'15 a 30 dias',min:15,max:30,cor:'var(--amber)'},{id:'60',l:'30 a 60 dias',min:30,max:60,cor:'var(--green)'},
       {id:'90',l:'60 a 90 dias',min:60,max:90,cor:'var(--green)'},{id:'mais',l:'Mais de 90 dias',min:90,max:1e9,cor:'var(--blue)'}];
-    F.forEach(function(f){f.n=0;f.est=0;f.v90=0;});
+    F.forEach(function(f){f.n=0;f.est=0;f.v90=0;f.L=[];});
     itens.forEach(function(x){
       if(!(x.giro>0))return;
       var f=x.estP<=0?(x.emOc>0?F[1]:F[0]):F.find(function(b,i){return i>1&&x.cob>=b.min&&x.cob<b.max;});
-      if(!f)return;f.n++;f.est+=x.estP*(x.custo_un||0);f.v90+=x.v90||0;
+      if(!f)return;f.n++;f.est+=x.estP*(x.custo_un||0);f.v90+=x.v90||0;f.L.push(x);
     });
     return F;
   },[itens]);
@@ -2685,7 +2753,15 @@ function AnalisesPainel({setTab,onFornecedor}){
     return Object.values(m).sort(function(a,b){return b.v90-a.v90;});
   },[itens]);
   var pe=useMemo(function(){return itens.length?perdaExcesso(itens):null;},[itens]);
-  var [vePerda,setVePerda]=useState(10),[veExc,setVeExc]=useState(10);
+  var [vePerda,setVePerda]=useState(10),[veExc,setVeExc]=useState(10);var [detA,setDetA]=useState(null);
+  function detFaixa(f){var z=f.id.charAt(0)==='z';
+    return {titulo:'Cobertura: '+f.l,sub:f.tip||'Itens com venda em 90 dias nesta faixa de cobertura (estoque ÷ venda média por dia).',
+      linhas:f.L.slice().sort(function(a,b){return z?(b.v90||0)-(a.v90||0):(b.estP*(+b.custo_un||0))-(a.estP*(+a.custo_un||0));}),
+      resumo:[['Itens',fmtN(f.n)],[z?'Venda 90d parada':'Estoque (custo)',fmtMi(z?f.v90:f.est)]],
+      cols:[colProd(),{l:'Venda 90d',num:1,v:function(r){return fmtMi(r.v90);},x:function(r){return Math.round(r.v90||0);}},
+        {l:'Estoque (un)',num:1,v:function(r){return fmtN(r.estP);}},{l:'Cobertura',num:1,v:function(r){return r.estP<=0?'zerado':(r.cob>=730?'+2 anos':Math.round(r.cob)+'d');}},
+        {l:'A caminho',num:1,v:function(r){return r.emOc>0?fmtN(r.emOc)+' un':'—';}}],
+      acao:z?{l:'Gerar as OCs →',fn:function(){setTab('ocsrup');}}:{l:'Ver no Estoque →',fn:function(){setTab('estoque');}}};}
   function expPerda(){exportRows('Venda perdida',pe.perda.lista.map(function(l){var x=l.x;return {'Código':x.cod,'Produto':x.desc,'Curva':x.curva||'','Fornecedor':fornNome(x),'Venda/dia (R$)':Math.round(l.dia),'Venda/mês (R$)':Math.round(l.dia*30),'Dias sem venda':l.dias,'Perdido desde que zerou (R$)':Math.round(l.dia*l.dias),'A caminho (un)':x.emOc,'Importado':l.imp?'sim':''};}));}
   function expExc(){exportRows('Estoque em excesso',pe.exc.lista.map(function(l){var x=l.x;return {'Código':x.cod,'Produto':x.desc,'Curva':x.curva||'','Fornecedor':fornNome(x),'Estoque (un)':x.estP,'Giro/dia (un)':Math.round(x.giro*10)/10,'Cobertura (d)':l.cob==null?'sem venda':Math.round(l.cob),'Excesso a custo (R$)':Math.round(l.v),'Situação':l.parado?'parado (sem venda 90d)':'acima de '+EXC_DIAS+' dias','Importado':l.imp?'sim':''};}));}
   if(!s.hub.data)return h('div',{className:'card note',style:{marginTop:12}},s.hub.err?'Análises: não consegui ler o Hub ('+s.hub.err+').':'Carregando análises…');
@@ -2718,13 +2794,13 @@ function AnalisesPainel({setTab,onFornecedor}){
       pe.exc.lista.length>veExc?h('div',{style:{padding:'8px 14px'}},h('button',{className:'btn btn-sm',onClick:function(){setVeExc(veExc+20);}},'Ver mais')):null,
       h('p',{className:'note',style:{padding:'0 14px 12px'}},'Excesso = estoque que passa de '+EXC_DIAS+' dias de venda média (só a parte de cima, a custo). Parado = item com estoque e nenhuma venda em 90 dias. Antes de recomprar esses itens, escoar (promoção, troca, venda direta).'))
   ):null;
-  return h('div',null,h(TendenciaCompras),h('div',{className:'grid2',style:{marginTop:14}},
+  return h('div',null,h(DetalheModal,{d:detA,onClose:function(){setDetA(null);}}),h(TendenciaCompras,{setTab:setTab,itens:itens,pe:pe}),h('div',{className:'grid2',style:{marginTop:14}},
     h('div',{className:'card flush'},
       h('div',{className:'card-h'},h('h2',null,'Cobertura do estoque'),h('span',{className:'tag-pill'},'itens com venda em 90 dias'),
         h('button',{className:'btn btn-sm',onClick:function(){setTab('estoque');}},'Ver Estoque →')),
       h('div',{className:'card-b'},
         faixas.map(function(f){
-          return h('div',{key:f.id,title:f.tip||'',style:{display:'grid',gridTemplateColumns:'150px 1fr 60px 90px',gap:10,alignItems:'center',padding:'7px 0',borderBottom:'1px solid var(--border)'}},
+          return h('div',{key:f.id,title:(f.tip?f.tip+' · ':'')+'clique para ver os itens',className:'click',onClick:function(){setDetA(detFaixa(f));},style:{display:'grid',gridTemplateColumns:'150px 1fr 60px 90px',gap:10,alignItems:'center',padding:'7px 0',borderBottom:'1px solid var(--border)',cursor:'pointer'}},
             h('span',{style:{fontSize:12,fontWeight:600,color:f.cor,lineHeight:1.2}},f.l),
             h('div',{style:{background:'var(--surface2)',borderRadius:4,height:10}},h('div',{style:{width:(f.n/maxN*100)+'%',background:f.cor,height:10,borderRadius:4,opacity:.75}})),
             h('span',{className:'num',style:{fontSize:13,fontWeight:700,textAlign:'right'}},fmtN(f.n)),
