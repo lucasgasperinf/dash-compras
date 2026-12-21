@@ -303,7 +303,7 @@ var store={
   loadAll:async function(){
     _loaded=false;
     if(!_token){
-      ['fornecedores','sugestoes','pedidos','oc_seq','validades','sug_ajustes','imp_plano','agenda','itens_sit'].forEach(function(k){var l=_rl(k);if(l&&l.v!==undefined)_cache[k]=l.v;});
+      ['fornecedores','sugestoes','pedidos','oc_seq','validades','sug_ajustes','imp_plano','agenda','itens_sit','validade_min'].forEach(function(k){var l=_rl(k);if(l&&l.v!==undefined)_cache[k]=l.v;});
       _loaded=true;return;
     }
     try{
@@ -315,7 +315,7 @@ var store={
     }catch(e){
       console.warn('[loadAll]',e.message);
       _setSync('error','Sem conexão — dados locais');
-      ['fornecedores','sugestoes','pedidos','oc_seq','validades','sug_ajustes','imp_plano','agenda','itens_sit'].forEach(function(k){var l=_rl(k);if(l&&l.v!==undefined&&!_cache[k])_cache[k]=l.v;});
+      ['fornecedores','sugestoes','pedidos','oc_seq','validades','sug_ajustes','imp_plano','agenda','itens_sit','validade_min'].forEach(function(k){var l=_rl(k);if(l&&l.v!==undefined&&!_cache[k])_cache[k]=l.v;});
       _loaded=true;
     }
   },
@@ -650,7 +650,7 @@ function Header({email,onLogout}){
 var NAV=[
   {g:'Visão',    itens:[{id:'agenda',l:'Agenda'},{id:'painel',l:'Painel'},{id:'analises',l:'Análises'},{id:'ruptura',l:'Ruptura SiG'}]},
   {g:'Comprar',  itens:[{id:'ocsrup',l:'OCs de ruptura'},{id:'sugestoes',l:'Sugestões'},{id:'importacao',l:'Compras importação'},{id:'pedidos',l:'Pedidos'},{id:'fornecedores',l:'Fornecedores'}]},
-  {g:'Estoque',  itens:[{id:'estoque',l:'Estoque'},{id:'validades',l:'Validades'}]}
+  {g:'Estoque',  itens:[{id:'estoque',l:'Estoque'},{id:'validades',l:'Validades'},{id:'valmin',l:'Validade mínima'}]}
 ];
 function SideNav({tab,setTab,badges,mini,setMini}){
   if(mini)return h('nav',{className:'side-nav mini'},
@@ -754,7 +754,8 @@ function PainelHub({hub,err,loading,onRefresh,setTab,tv}){
       metric('','Cobertura média',pe.cobMedia!=null?Math.round(pe.cobMedia)+' dias':'—','estoque total ÷ consumo por dia, a custo',null,
         'Quantos dias o estoque todo (a custo) dura no ritmo de venda dos últimos 90 dias')
     ):null,
-    h('div',{className:'grid2'},
+    tv?null:h(PremioCompras,{setTab:setTab}),
+    h('div',{className:'grid2',style:{marginTop:14}},
       h('div',{className:'card flush'},
         h('div',{className:'card-h'},h('h2',null,'Curva A em ruptura'),
           h('span',{className:'tag-pill'},fmtN(ca.itens)+' itens'),
@@ -2411,6 +2412,166 @@ function RupturaHub({onAbrirSugestao}){
   );
 }
 
+// ── VALIDADE MÍNIMA NO RECEBIMENTO (Fase 1 no Compras; Fase 2 = campo no SiG + API + bloqueio na entrada/MoSiG pela Relt) ──
+// KV validade_min: {itens:{codFamília:{vida,min,obs,por,em}}, forn:{nome:{vida}}}. Regra padrão (Lucas, 21/12/26): mínimo = 2/3 da vida útil.
+// Abaixo do mínimo: ALERTA (não bloqueia); quem aprova a exceção é a Amanda. Foco inicial: Aida, Odara e Pomerode (data curta).
+var VMIN_PCT=2/3, VMIN_FOCO=['Aida','Odara','Pomerode'];
+function vminAll(){var a=store.get('validade_min')||{};return {itens:a.itens||{},forn:a.forn||{}};}
+function vminDe(cod,forn){
+  var A=vminAll(),it=A.itens[famDe(cod)]||A.itens[String(cod||'').trim()]||{},fv=forn&&A.forn[forn]?A.forn[forn]:{};
+  var vida=+it.vida||+fv.vida||0,min=+it.min||(vida?Math.ceil(vida*VMIN_PCT):0);
+  return {vida:vida,min:min,fonteVida:it.vida?'item':fv.vida?'fornecedor':null,minFixo:!!it.min,obs:it.obs||''};
+}
+function vminSet(cod,campo,val,forn){
+  var A=vminAll(),it=Object.assign({},A.itens),fc=famDe(cod),o=Object.assign({},it[fc]||{});
+  if(val===''||val==null||!(+val>0))delete o[campo];else o[campo]=+val;
+  o.em=new Date().toISOString();o.por=_curEmail||'';
+  if(!o.vida&&!o.min)delete it[fc];else it[fc]=o;
+  store.set('validade_min',{itens:it,forn:A.forn});store.audit('validade_min',{cod:fc,campo:campo,val:val});_sitAvisar();
+}
+function vminSetForn(forn,vida){
+  var A=vminAll(),f=Object.assign({},A.forn);if(!(+vida>0))delete f[forn];else f[forn]={vida:+vida,em:new Date().toISOString(),por:_curEmail||''};
+  store.set('validade_min',{itens:A.itens,forn:f});store.audit('validade_min_forn',{forn:forn,vida:vida});_sitAvisar();
+}
+function ehFocoVmin(forn){var n=norm(forn||'');return VMIN_FOCO.some(function(f){return n.indexOf(norm(f))>=0;});}
+function ValidadeMinimaHub(){
+  var s=useSugItens();var vh=useHub('validade');var eh=useHub('entradas');var sv=useSitVer();
+  var [filtro,setFiltro]=useState('foco');var [busca,setBusca]=useState('');var [fornSel,setFornSel]=useState('');
+  var linhas=useMemo(function(){
+    var lotes={},ent=(eh.data&&eh.data.itens)||{};
+    ((vh.data&&vh.data.lotes)||[]).forEach(function(l){var f=famDe(l.cod_lote||l.cod);if(!(+l.qtd>0))return;var a=lotes[f]=lotes[f]||[];a.push(l);});
+    return s.itens.filter(function(x){return x.giro>0||x.estP>0;}).map(function(x){
+      var forn=x.fornF||'';var L=(lotes[x.cod]||[]).slice().sort(function(a,b){return String(b.validade).localeCompare(String(a.validade));});
+      var novo=L[0]||null;
+      var cods=[x.cod,x.compra_cod].concat(String(x.cods||'').split(/[\s,;]+/)).filter(Boolean);
+      var en=null;cods.forEach(function(c){(ent[c]||[]).forEach(function(e){if(!en||e.dt>en.dt)en=e;});});
+      var chegou=novo&&en&&novo.validade>en.dt?difDias(novo.validade,en.dt):null;
+      var vm=vminDe(x.cod,forn);
+      return {x:x,forn:forn,novo:novo,en:en,chegou:chegou,vm:vm,abaixo:vm.min&&chegou!=null&&chegou<vm.min,foco:ehFocoVmin(forn),
+        cobDias:x.giro>0?Math.round(x.estP/x.giro):null};
+    });
+  },[s.itens,vh.data,eh.data,sv]);
+  var forns=useMemo(function(){var m={};linhas.forEach(function(l){if(l.forn)m[l.forn]=(m[l.forn]||0)+1;});return Object.keys(m).sort();},[linhas]);
+  var k=useMemo(function(){var r={foco:0,focoSem:0,ab:0,sem:0,cad:0,ab_l:[]};linhas.forEach(function(l){
+    if(l.foco){r.foco++;if(!l.vm.vida&&!l.vm.min)r.focoSem++;}if(l.abaixo){r.ab++;}
+    if(l.vm.min)r.cad++;else if(l.x.curva==='A'||l.x.curva==='B')r.sem++;});return r;},[linhas]);
+  var vis=useMemo(function(){var b=busca?norm(busca):'';return linhas.filter(function(l){
+    if(filtro==='foco'&&!l.foco)return false;
+    if(filtro==='ab'&&!l.abaixo)return false;
+    if(filtro==='sem'&&(l.vm.min||!(l.x.curva==='A'||l.x.curva==='B')))return false;
+    if(filtro==='cad'&&!l.vm.min)return false;
+    if(fornSel&&l.forn!==fornSel)return false;
+    if(b&&!(norm(l.x.desc).includes(b)||norm(l.x.cod).includes(b)||norm(l.forn).includes(b)))return false;
+    return true;}).sort(function(a,b){return (b.abaixo-a.abaixo)||(a.forn>b.forn?1:a.forn<b.forn?-1:0)||(b.x.v90||0)-(a.x.v90||0);});},[linhas,filtro,busca,fornSel]);
+  function exportar(){exportRows('Validade minima',vis.map(function(l){return {'Código':l.x.cod,'Produto':l.x.desc,'Fornecedor':l.forn,'Curva':l.x.curva||'','Vida útil (d)':l.vm.vida||'','Mínimo na entrega (d)':l.vm.min||'','Lote mais novo':l.novo?l.novo.lote:'','Vence em':l.novo?l.novo.validade:'','Última entrada':l.en?l.en.dt:'','Chegou com (d, aprox.)':l.chegou==null?'':l.chegou,'Abaixo do mínimo':l.abaixo?'sim':''};}));}
+  if(!s.hub.data)return h('div',null,h(HubToolbar,{titulo:'Validade mínima',hub:s.hub}),h(HubEstado,{hub:s.hub}));
+  function metric(id,cls,lbl,val,sub,tip){var on=filtro===id;return h('div',{className:'metric click'+(cls?' '+cls:''),title:tip,onClick:function(){setFiltro(on?'':id);},style:on?{borderColor:'var(--wine)',boxShadow:'var(--shadow-md)'}:null},
+    h('div',{className:'lbl'},lbl,on?h('span',{style:{color:'var(--wine)',marginLeft:6}},'· filtrando'):null),h('div',{className:'val'},val),h('div',{className:'sub'},sub));}
+  var fv=fornSel&&vminAll().forn[fornSel];
+  return h('div',null,
+    h(HubToolbar,{titulo:'Validade mínima no recebimento',hub:s.hub,ts:s.hub.data.sync&&s.hub.data.sync.estoque,onExport:exportar}),
+    h('div',{className:'metrics'},
+      metric('foco',k.focoSem?'alert':'','Data curta: Aida, Odara, Pomerode',fmtN(k.foco)+' itens',k.focoSem?fmtN(k.focoSem)+' ainda sem vida útil':'todos com vida útil','Fornecedores de produto com validade curta: cadastrar primeiro'),
+      metric('ab',k.ab?'alert':'','Chegaram abaixo do mínimo',fmtN(k.ab)+' itens','lote mais novo × data da última entrada','Validade do lote mais novo menos a data da última nota de entrada do item (aproximado: a nota do SiG não traz o lote)'),
+      metric('sem',k.sem?'wine':'','Curva A e B sem mínimo',fmtN(k.sem)+' itens','cadastrar vida útil','Itens de curva A e B ainda sem vida útil nem mínimo'),
+      metric('cad','','Com mínimo cadastrado',fmtN(k.cad)+' itens','vale na OC e no PDF','Itens com mínimo: aparece na OC e no PDF para o fornecedor')),
+    h('div',{className:'card',style:{marginBottom:12,padding:'10px 14px'}},
+      h('div',{style:{display:'flex',gap:10,flexWrap:'wrap',alignItems:'center'}},
+        h('input',{placeholder:'Buscar produto, código ou fornecedor…',value:busca,onChange:function(e){setBusca(e.target.value);},style:{flex:'1 1 220px',maxWidth:300}}),
+        h('select',{value:fornSel,onChange:function(e){setFornSel(e.target.value);},style:{maxWidth:260}},h('option',{value:''},'Todos os fornecedores'),forns.map(function(f){return h('option',{key:f,value:f},f);})),
+        fornSel?h('label',{style:{display:'flex',alignItems:'center',gap:6,fontSize:12},title:'Vale para os itens deste fornecedor que não têm vida útil própria'},'Vida útil padrão do fornecedor (dias):',
+          h('input',{type:'number',min:1,style:{width:80},defaultValue:fv?fv.vida:'',key:fornSel,onBlur:function(e){vminSetForn(fornSel,e.target.value);}})):null,
+        h('span',{className:'mut',style:{fontSize:12,marginLeft:'auto'}},fmtN(vis.length)+' itens'))),
+    h('div',{className:'card flush'},h('div',{style:{overflowX:'auto'}},h('table',{className:'tbl'},
+      h('thead',null,h('tr',null,h('th',null,'Produto'),
+        h('th',{className:'num',title:'Prazo de validade total do produto, da fabricação ao vencimento'},'Vida útil (d)'),
+        h('th',{className:'num',title:'Validade que o lote precisa ter ao chegar. Padrão: 2/3 da vida útil; dá para fixar outro número'},'Mínimo na entrega (d)'),
+        h('th',{className:'num',title:'Lote mais novo em estoque hoje'},'Lote mais novo'),
+        h('th',{className:'num',title:'Validade do lote mais novo − data da última nota de entrada do item (aproximado)'},'Chegou com'),
+        h('th',{className:'num',title:'Estoque ÷ venda média por dia'},'Estoque p/'))),
+      h('tbody',null,vis.length===0?h('tr',null,h('td',{colSpan:6,className:'mut',style:{textAlign:'center',padding:24}},'Nenhum item com esses filtros.')):null,
+        vis.slice(0,300).map(function(l){var x=l.x,vm=l.vm;
+          return h('tr',{key:x.cod,style:l.abaixo?{background:'var(--red-bg)'}:null},
+            h('td',{style:{width:'100%',minWidth:220,maxWidth:0}},h('div',{style:{overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'},title:x.desc},x.desc),
+              h('div',{className:'mut',style:{fontSize:11}},x.cod+' · '+(l.forn||'sem fornecedor')+(x.curva?' · curva '+x.curva:''))),
+            h('td',{className:'num'},h('input',{type:'number',min:1,key:'v'+x.cod+(vm.vida||''),defaultValue:vm.fonteVida==='item'?vm.vida:'',placeholder:vm.fonteVida==='fornecedor'?String(vm.vida):'—',style:{width:70,textAlign:'right'},
+              title:vm.fonteVida==='fornecedor'?'Usando a vida útil padrão do fornecedor ('+vm.vida+' d)':'Vida útil do item',onBlur:function(e){if(String(e.target.value)!==String(vm.fonteVida==='item'?vm.vida:''))vminSet(x.cod,'vida',e.target.value);}})),
+            h('td',{className:'num'},h('input',{type:'number',min:1,key:'m'+x.cod+(vm.min||''),defaultValue:vm.minFixo?vm.min:'',placeholder:vm.min?String(vm.min)+' (2/3)':'—',style:{width:80,textAlign:'right'},
+              title:vm.minFixo?'Mínimo fixado para este item':'Em branco: 2/3 da vida útil',onBlur:function(e){if(String(e.target.value)!==String(vm.minFixo?vm.min:''))vminSet(x.cod,'min',e.target.value);}})),
+            h('td',{className:'num',style:{whiteSpace:'nowrap'}},l.novo?h('div',null,fmtData(l.novo.validade),h('div',{className:'mut',style:{fontSize:10}},'lote '+l.novo.lote+' · '+l.novo.dias+'d')):h('span',{className:'mut'},'—')),
+            h('td',{className:'num',style:{whiteSpace:'nowrap',fontWeight:l.abaixo?700:400,color:l.abaixo?'var(--red)':'inherit'},title:l.en?'Última entrada '+fmtData(l.en.dt)+' (NF '+l.en.nf+')':''},
+              l.chegou!=null?(l.abaixo?'⚠ ':'')+l.chegou+'d':h('span',{className:'mut'},'—'),l.en?h('div',{className:'mut',style:{fontSize:10,fontWeight:400}},'entrada '+fmtData(l.en.dt)):null),
+            h('td',{className:'num'},l.cobDias==null?'—':l.cobDias>=730?'+2 anos':l.cobDias+'d'));
+        }))))),
+    h('p',{className:'note',style:{marginTop:10}},
+      'Regra: o lote precisa chegar com pelo menos 2/3 da vida útil (ou o mínimo fixado no item). Abaixo do mínimo o recebimento é alertado, não bloqueado; quem aprova a exceção é a Amanda. ',
+      'O mínimo aparece na OC e no PDF enviados ao fornecedor. "Chegou com" é aproximado: validade do lote mais novo menos a data da última nota de entrada, porque a nota do SiG ainda não traz o lote. ',
+      'Próximo passo com a Relt: campo de validade mínima no cadastro do SiG, lote e validade na API das notas e alerta na entrada da NF e no MoSiG.'));
+}
+// ── PRÊMIO DO COMPRAS 2027 (regras no Hub: hub_compras_premio_calc; decididas pelo Lucas em 21/12/26) ──
+// Validade 40% · margem por linha 30% · estoque nacional 30%; média das fotos diárias do mês; fechamento no dia 16.
+var PR_LIN_L={bolci:'Bolci',novos:'Novos importados',nacionais:'Nacionais',milka:'Milka',sazonais:'Sazonais',ferrero:'Ferrero'};
+function prMesL(m){var M=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];return M[+m.slice(5,7)-1]+'/'+m.slice(2,4);}
+function PremioCompras({setTab}){
+  var ph=useHub('premio');var fh=useHub('fotos');var [aberto,setAberto]=useState(false);
+  if(!ph.data)return null;
+  var d=ph.data,ms=d.meses||[],m=ms[ms.length-1];if(!m)return null;
+  var ult=((fh.data&&fh.data.fotos)||[]).slice(-1)[0]||{};
+  function degrau(p){return p==null?'sem dado':p>=120?'120% (110% da meta)':p>=100?'100% (meta)':p>=75?'75% (95% da meta)':p>=50?'50% (90% da meta)':'0% (abaixo de 90%)';}
+  function barra(real,meta,menor){ // menor é melhor
+    var pct=!real?120:menor?meta/real*100:real/meta*100;var w=Math.max(2,Math.min(100,pct/120*100));
+    var cor=pct>=100?'var(--green)':pct>=90?'var(--amber)':'var(--red)';
+    return h('div',{style:{position:'relative',height:8,background:'var(--surface2)',borderRadius:4,margin:'6px 0 2px'}},
+      h('div',{style:{width:w+'%',height:8,borderRadius:4,background:cor}}),
+      h('div',{title:'meta',style:{position:'absolute',left:(100/1.2)+'%',top:-3,width:2,height:14,background:'var(--text)'}}));
+  }
+  function linha(tit,peso,pago,principal,detalhe,real,meta,menor){
+    return h('div',{style:{padding:'10px 0',borderBottom:'1px solid var(--border)'}},
+      h('div',{style:{display:'flex',alignItems:'baseline',gap:8,flexWrap:'wrap'}},
+        h('b',{style:{fontSize:13}},tit),h('span',{className:'mut',style:{fontSize:11}},'peso '+peso+'%'),
+        h('span',{style:{marginLeft:'auto',fontSize:12,fontWeight:700,color:pago>=100?'var(--green)':pago>0?'var(--amber)':'var(--red)'}},'paga '+degrau(pago))),
+      h('div',{style:{fontSize:13,marginTop:2}},principal),
+      real!=null?barra(real,meta,menor):null,
+      h('div',{className:'mut',style:{fontSize:11}},detalhe));
+  }
+  var V=m.validade||{},G=m.margem||{},E=m.estoque||{};
+  var lin=G.linhas||{},mins=G.minimos||{};
+  var semFoto=!m.dias_foto;
+  return h('div',{className:'card',style:{marginTop:14,borderColor:'var(--wine)'}},
+    h('div',{style:{display:'flex',alignItems:'center',gap:10,flexWrap:'wrap'}},
+      h('h2',{style:{margin:0,color:'var(--wine)'}},'Prêmio do Compras'),
+      h('span',{className:'tag-pill'},prMesL(m.mes)+' · '+(m.fechado?'fechado':'parcial, '+m.dias_foto+' de '+m.dias_mes+' dias com foto')),
+      m.simulacao?h('span',{className:'tag-pill warn',title:'Até jan/2027 o prêmio é só simulação. Vale de verdade a partir de fevereiro.'},'simulação, não pago'):null,
+      h('div',{style:{marginLeft:'auto',textAlign:'right'}},
+        h('div',{style:{fontSize:20,fontWeight:700,color:'var(--wine)'}},fmtMi(m.valor)),
+        h('div',{className:'mut',style:{fontSize:11}},'de R$ '+fmtN(m.cheio)+' no mês · trimestre '+d.trimestre+': '+fmtMi(d.acumulado_com_bonus)+(d.perfeito?' (com +25% de trimestre perfeito)':'')))),
+    semFoto?h('p',{className:'note'},'Ainda não há foto diária neste mês.'):h('div',null,
+      linha('Validade e vencidos',40,V.pago,
+        V.vencidos_novos>0?h('span',{style:{color:'var(--red)'}},'⚠ '+V.vencidos_novos+' lote(s) venceram com saldo no mês: o indicador não paga'):
+          h('span',null,'Sobra de validade (até 90 dias), média do mês: ',h('b',null,fmtMi(V.sobra_media)),' · meta até ',fmtMi(V.meta)),
+        'Lote que vence em até 60 dias sem plano registrado conta em dobro (média do mês: '+fmtMi(V.sem_plano_media)+'). Hoje: '+fmtN(ult.lotes_60_sem_plano||0)+' lotes sem plano. Registre a ação em Validades.',
+        V.vencidos_novos>0?null:V.sobra_media,V.meta,true),
+      linha('Margem por linha',30,G.pago,
+        h('span',null,h('b',null,(G.batidas||0)+' de '+Object.keys(mins).length),' linhas no mínimo · meta 5 de 6 (4 de 6 paga 50%)'),
+        Object.keys(mins).map(function(k){var x=lin[k];return (PR_LIN_L[k]||k)+' '+(x&&x.mg!=null?x.mg+'%':'—')+(x&&x.mg>=mins[k]?' ✓':' ✗')+' (mín. '+mins[k]+'%)';}).join(' · ')),
+      linha('Estoque nacional',30,E.pago,
+        h('span',null,'Venda perdida nacional sem ação, média do mês: ',h('b',null,fmtMi(E.perda_media)+'/mês'),' · meta até ',fmtMi(E.meta)),
+        'Excesso nacional (acima de 90 dias, sem Alva Oliva): '+fmtMi(E.excesso_media)+(E.travado?' — passou da trava de '+fmtMi(E.trava)+': o indicador paga metade':' · trava em '+fmtMi(E.trava))+
+          '. Não contam: fora de compra, sazonal fora da temporada e item com OC no prazo (OC sem previsão vence pelo prazo do fornecedor).',
+        E.perda_media,E.meta,true),
+      h('div',{style:{display:'flex',gap:8,marginTop:10,flexWrap:'wrap'}},
+        h('button',{className:'btn btn-sm',onClick:function(){setAberto(!aberto);}},aberto?'Esconder detalhes':'Ver o que pesa hoje'),
+        h('button',{className:'btn btn-sm',onClick:function(){setTab('validades');},title:'Registrar plano para os lotes que vencem em até 60 dias'},'Validades →'),
+        h('button',{className:'btn btn-sm',onClick:function(){setTab('pedidos');},title:'Preencher a previsão de entrega das OCs abertas'},'Pedidos →')),
+      aberto?h('div',{style:{marginTop:10}},
+        h('b',{style:{fontSize:12}},'Venda perdida nacional sem ação hoje: '+fmtMi(ult.perda_nac_sem_acao)+'/mês em '+fmtN(ult.perda_nac_sem_acao_n)+' itens (maiores)'),
+        h('table',{className:'tbl',style:{marginTop:4}},h('tbody',null,(ult.perda_nac_lista||[]).map(function(x){
+          return h('tr',{key:x.cod},h('td',{style:{width:'100%',maxWidth:0}},h('div',{style:{overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},x.desc),h('div',{className:'mut',style:{fontSize:11}},x.cod+' · '+(x.forn||'sem fornecedor'))),
+            h('td',{className:'num',style:{fontWeight:600}},fmtMi(x.mes)+'/mês'));}))),
+        (ms.length>1?h('div',{className:'mut',style:{fontSize:11.5,marginTop:8}},'Meses do trimestre: '+ms.map(function(x){return prMesL(x.mes)+' '+fmtMi(x.valor)+(x.fechado?' (fechado)':'');}).join(' · ')):null)):null,
+      h('p',{className:'note',style:{marginTop:10,marginBottom:0}},'Prêmio cheio R$ '+fmtN(m.cheio)+'/mês. Cada indicador paga pela escadinha: 90% da meta = 50% do peso, 95% = 75%, 100% = 100%, 110% ou mais = 120%. Valor do mês = média das fotos diárias. Fecha no dia 16 do mês seguinte; pagamento no trimestre, +25% se o trimestre for perfeito.'))
+  );
+}
 // ── TENDÊNCIA: foto diária gravada no Hub às 23:30 (hub_compras_foto) ──
 var TEND_KPIS=[
   {k:'perda_mes',l:'Venda perdida (por mês)',fmt:fmtMi,bom:-1,tip:'Venda média por dia dos itens zerados × 30 (estimativa)'},
@@ -3390,9 +3551,9 @@ function pdfOCs(lista,dias){
       '<div><span>Emissão</span><b>'+hj+'</b></div><div><span>Entrega desejada</span><b>'+ent+'</b></div>'+
       '<div><span>Pagamento</span><b>'+esc(cad.cond_pagamento||'a combinar')+'</b></div></div>'+
       '<table><thead><tr><th>#</th><th>Código</th><th>Produto</th><th class="r">Qtd</th><th>Un.</th><th class="r">Custo unit.</th><th class="r">Total</th></tr></thead><tbody>'+
-      g.itens.map(function(x,i){return '<tr><td class="c">'+(i+1)+'</td><td class="m">'+esc(x.cCod)+'</td><td>'+esc(x.cDesc)+'</td><td class="r"><b>'+x.qtd+'</b></td><td>'+esc(x.un)+(x.fator>1?' <small>('+x.fator+' un)</small>':'')+'</td><td class="r">'+brl(x.custoC)+'</td><td class="r">'+brl(x.valor)+'</td></tr>';}).join('')+
+      g.itens.map(function(x,i){var vm=vminDe(x.cod,g.forn);return '<tr><td class="c">'+(i+1)+'</td><td class="m">'+esc(x.cCod)+'</td><td>'+esc(x.cDesc)+(vm.min?'<br><small style="color:#651D32">Validade mínima na entrega: '+vm.min+' dias</small>':'')+'</td><td class="r"><b>'+x.qtd+'</b></td><td>'+esc(x.un)+(x.fator>1?' <small>('+x.fator+' un)</small>':'')+'</td><td class="r">'+brl(x.custoC)+'</td><td class="r">'+brl(x.valor)+'</td></tr>';}).join('')+
       '</tbody><tfoot><tr><td colspan="3">'+g.itens.length+' itens · '+fmtN(g.itens.reduce(function(a,x){return a+x.qtd*x.fator;},0))+' unidades</td><td colspan="3" class="r">Total da OC</td><td class="r">'+brl(tot)+'</td></tr></tfoot></table>'+
-      '<div class="obs"><b>Observações</b><br>Favor confirmar disponibilidade, preço e data de entrega respondendo este pedido. Custos de referência da última compra; vale o preço acordado. Informar o número do pedido na nota fiscal.</div>'+
+      '<div class="obs"><b>Observações</b><br>Favor confirmar disponibilidade, preço e data de entrega respondendo este pedido. Custos de referência da última compra; vale o preço acordado. Informar o número do pedido na nota fiscal.'+(g.itens.some(function(x){return vminDe(x.cod,g.forn).min;})?' <b>Validade mínima:</b> os itens marcados precisam chegar com pelo menos a validade indicada; informar lote e validade de cada item na nota e no agendamento. Lote abaixo do mínimo só é recebido com aprovação de Compras.':'')+'</div>'+
       '<div class="ft">Gerado no Amora Compras em '+hj+' · '+esc(_curEmail||'')+(dias?' · reposição para '+dias+' dias de estoque':'')+'</div>'+
       '</section>';
   }).join('');
@@ -3920,6 +4081,7 @@ function App(){
       tab==='estoque'?      h(EstoqueHub,null):
       tab==='pedidos'?      h(PedidosHub,{pedidos:pedidos,setPedidos:setPedidos,fornecedores:fornecedores,showToast:showToast}):
       tab==='validades'?    h(ValidadesHub,null):
+      tab==='valmin'?       h(ValidadeMinimaHub,null):
       tab==='importacao'?   h(ComprasImportacao,null):
       tab==='analises'?     h('div',null,h('div',{className:'toolbar'},h('h1',null,'Análises')),h(AnalisesPainel,{setTab:setTab,onFornecedor:abrirForn})):
       tab==='ruptura'?      h(RupturaHub,{onAbrirSugestao:function(cod){setSugFoco({cod:cod,t:Date.now()});setTab('sugestoes');}}):null
