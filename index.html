@@ -3528,6 +3528,36 @@ function AgendaHub({pedidos,setTab,abrirOCs,showToast}){
   );
 }
 
+// ── AVISO DE NOVA VERSÃO ─────────────────────────────────────────────────
+// Aba aberta o dia todo continua rodando o código antigo depois de um deploy.
+// Compara o index.html publicado com o que foi carregado e avisa; a pessoa atualiza quando quiser.
+function _hashTxt(t){var h=5381;for(var i=0;i<t.length;i++)h=((h<<5)+h+t.charCodeAt(i))|0;return t.length+':'+h;}
+function useNovaVersao(){
+  var [nova,setNova]=useState(false);
+  useEffect(function(){
+    var base=null,cancel=false;
+    function ler(){return fetch(window.location.pathname+'?_v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():null;}).then(function(t){return t?_hashTxt(t):null;}).catch(function(){return null;});}
+    function checar(){if(cancel||document.visibilityState!=='visible')return;ler().then(function(hs){if(!hs||cancel)return;if(base===null)base=hs;else if(hs!==base)setNova(true);});}
+    checar();
+    var t=setInterval(checar,2*60*1000);
+    document.addEventListener('visibilitychange',checar);window.addEventListener('focus',checar);
+    return function(){cancel=true;clearInterval(t);document.removeEventListener('visibilitychange',checar);window.removeEventListener('focus',checar);};
+  },[]);
+  return nova;
+}
+function AvisoNovaVersao(){
+  var nova=useNovaVersao();
+  var [fechado,setFechado]=useState(false);
+  if(!nova||fechado)return null;
+  return h('div',{role:'status',style:{position:'fixed',left:'50%',transform:'translateX(-50%)',bottom:24,zIndex:10000,background:'var(--wine,#651D32)',color:'#fff',
+      borderRadius:24,padding:'8px 8px 8px 18px',boxShadow:'0 8px 24px rgba(0,0,0,.25)',display:'flex',alignItems:'center',gap:12,fontSize:13,fontWeight:600,maxWidth:'calc(100vw - 32px)'}},
+    h('span',null,'Nova versão do Amora Compras disponível'),
+    h('button',{onClick:function(){window.location.reload();},title:'Recarrega a página com a versão nova. Termine o que está editando antes',
+      style:{background:'#fff',color:'var(--wine,#651D32)',border:'none',borderRadius:18,padding:'6px 16px',fontWeight:700,cursor:'pointer',fontSize:12.5}},'Atualizar agora'),
+    h('button',{onClick:function(){setFechado(true);},title:'Lembrar depois (o aviso volta na próxima vez que abrir a página)',
+      style:{background:'transparent',color:'#fff',border:'none',cursor:'pointer',fontSize:16,padding:'0 8px',opacity:.8}},'×'));
+}
+
 function App(){
   var [email,setEmail]=useState(null);
   var [tab,setTab]=useState('agenda');
@@ -3619,7 +3649,8 @@ function App(){
       tab==='analises'?     h('div',null,h('div',{className:'toolbar'},h('h1',null,'Análises')),h(AnalisesPainel,{setTab:setTab,onFornecedor:abrirForn})):
       tab==='ruptura'?      h(RupturaHub,{onAbrirSugestao:function(cod){setSugFoco({cod:cod,t:Date.now()});setTab('sugestoes');}}):null
     ))),
-    toast?h(Toast,{msg:toast,onClose:function(){setToast(null);}}):null
+    toast?h(Toast,{msg:toast,onClose:function(){setToast(null);}}):null,
+    h(AvisoNovaVersao,null)
   );
 }
 
