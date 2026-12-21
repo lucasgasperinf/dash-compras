@@ -884,6 +884,7 @@ function leadInfo(nome,cad){
   if(med&&med.n>=3)return {dias:med.dias,fonte:'medido',med:med,txt:med.dias+'d (medido em '+med.n+' OCs)'};
   if(cl)return {dias:cl,fonte:'cadastro',med:med,txt:cl+'d (cadastro)'};
   if(med)return {dias:med.dias,fonte:'pouco',med:med,txt:med.dias+'d (só '+med.n+' OC'+(med.n>1?'s':'')+')'};
+  if(typeof IMP_FORN_PADRAO!=='undefined'&&IMP_FORN_PADRAO[nome]){var ip=impPrem(impCfgAll(),nome);return {dias:ip.lead,fonte:'importacao',med:null,txt:ip.lead+'d (importação: premissa do plano)'};}
   return null;
 }
 function leadTip(li){
@@ -2597,7 +2598,7 @@ function FornecedoresHub({fornecedores,setFornecedores,onFornecedor}){
                 f.nComprar?h('div',{className:'mut',style:{fontSize:10}},f.nComprar+' itens'):null),
               h('td',{className:'num'},f.ult?fmtData(f.ult):h('span',{className:'mut'},'—')),
               h('td',{className:'num',title:leadTip(f.li),style:{whiteSpace:'nowrap',cursor:'help'}},f.li?h('div',null,h('b',{style:{color:f.li.fonte==='pouco'?'var(--amber)':'inherit'}},f.li.dias+'d'),
-                  h('div',{className:'mut',style:{fontSize:10}},f.li.fonte==='medido'?'medido · '+f.li.med.n+' OCs':f.li.fonte==='pouco'?'só '+f.li.med.n+' OC'+(f.li.med.n>1?'s':''):(f.cad&&f.cad.lead_fixo?'fixo':'cadastro'))):h('span',{className:'mut'},'—')),
+                  h('div',{className:'mut',style:{fontSize:10}},f.li.fonte==='medido'?'medido · '+f.li.med.n+' OCs':f.li.fonte==='pouco'?'só '+f.li.med.n+' OC'+(f.li.med.n>1?'s':''):(f.li.fonte==='importacao'?'importação':f.cad&&f.cad.lead_fixo?'fixo':'cadastro'))):h('span',{className:'mut'},'—')),
               h('td',{style:{whiteSpace:'nowrap'}},
                 f.skus?h('button',{className:'btn btn-sm',title:'Abrir a Sugestão de compra deste fornecedor',onClick:function(){onFornecedor(f.nome);}},'🛒'):null,' ',
                 f.sem?null:c?h('button',{className:'btn btn-sm',title:'Editar cadastro',onClick:function(){openEdit(c);}},'✏️'):h('button',{className:'btn btn-sm',title:'Cadastrar prazo de entrega, pagamento e CNPJ',onClick:function(){openNew(f.nome);}},'+ cadastro'),
