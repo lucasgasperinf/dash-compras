@@ -3841,7 +3841,7 @@ function AgendaHub({pedidos,setTab,abrirOCs,showToast}){
       });
       var inat=(sHub.data.itens||[]).filter(function(x){return !/^\[IMP/.test(x.desc||'')&&(+x.est||0)<=0&&(+x.q90||0)>0&&!sitFora(itemSit(x.cod,x.marca,x.desc))&&classeItem(x.cod,x.marca,x.desc,x.ult,x.ped)==='inat';});
       if(inat.length){var semI=hoje.slice(0,4)+'-s'+Math.ceil(difDias(hoje,hoje.slice(0,4)+'-01-01')/7),inid='inat:'+semI;
-        rt.push({id:inid,tipo:'link',ir:'ruptura',pre:'inat',txt:'Decidir: volta ou sai do mix ('+inat.length+' nacionais inativos zerados)',det:'última venda há mais de 45 dias ou até 3 pedidos em 90 dias · marque "não recomprar" ou peça a OC · venda 90d '+fmtMi(inat.reduce(function(a,x){return a+(+x.v90||0);},0)),cor:'var(--muted)',feito:ag.feito[inid]});}
+        rt.push({id:inid,tipo:'link',ir:'ruptura',pre:'inat',prio:0.5,txt:'Decidir: volta ou sai do mix ('+inat.length+' nacionais inativos zerados)',det:'última venda há mais de 45 dias ou até 3 pedidos em 90 dias · marque "não recomprar" ou peça a OC · venda 90d '+fmtMi(inat.reduce(function(a,x){return a+(+x.v90||0);},0)),cor:'var(--muted)',feito:ag.feito[inid]});}
       if(r.imp.semCam){var iid='imp:'+hoje;rt.push({id:iid,tipo:'link',ir:'importacao',txt:'Revisar o plano de importação',det:r.imp.semCam+' importados em ruptura sem nada a caminho',cor:'var(--amber)',feito:ag.feito[iid]});}
     }
     S.push({k:'rup',t:'Ruptura — OCs do dia',sub:'Uma tarefa por fornecedor com itens em ruptura. Criar a OC marca a tarefa como feita.',itens:rt,carregando:!sHub.data});
