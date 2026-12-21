@@ -2411,6 +2411,56 @@ function RupturaHub({onAbrirSugestao}){
   );
 }
 
+// ── TENDÊNCIA: foto diária gravada no Hub às 23:30 (hub_compras_foto) ──
+var TEND_KPIS=[
+  {k:'perda_mes',l:'Venda perdida (por mês)',fmt:fmtMi,bom:-1,tip:'Venda média por dia dos itens zerados × 30 (estimativa)'},
+  {k:'curva_a_rup',l:'Curva A em ruptura',fmt:function(v){return fmtN(v)+' itens';},bom:-1,tip:'Itens curva A com estoque zero, sem os fora de compra'},
+  {k:'rup_sem_oc',l:'Zerados sem nada a caminho',fmt:function(v){return fmtN(v)+' itens';},bom:-1,tip:'Itens com venda, estoque zero e sem OC nem importação a caminho'},
+  {k:'excesso',l:'Estoque em excesso',fmt:fmtMi,bom:-1,tip:'Estoque acima de 90 dias de cobertura, a custo'},
+  {k:'risco90',l:'Validade: sobra até 90 dias',fmt:fmtMi,bom:-1,tip:'Lotes que vencem em até 90 dias e não vendem a tempo, a custo'},
+  {k:'vencidos',l:'Vencidos com saldo',fmt:fmtMi,bom:-1,tip:'Lotes vencidos ainda com saldo no SiG, a custo'},
+  {k:'cobertura',l:'Cobertura média',fmt:function(v){return v==null?'—':fmtN(v)+' dias';},bom:0,tip:'Estoque total ÷ consumo por dia, a custo'},
+  {k:'estoque',l:'Estoque total (custo)',fmt:fmtMi,bom:0,tip:'Estoque das famílias com cadastro de custo'}
+];
+function Sparkline({pts,k,fmt}){
+  var W=220,H=44,P=4;var vs=pts.map(function(p){return +p[k]||0;});
+  var mn=Math.min.apply(null,vs),mx=Math.max.apply(null,vs);if(mx===mn){mx+=1;mn-=1;}
+  var X=function(i){return pts.length<2?W/2:P+i*(W-2*P)/(pts.length-1);},Y=function(v){return H-P-(v-mn)/(mx-mn)*(H-2*P);};
+  var d=vs.map(function(v,i){return (i?'L':'M')+X(i).toFixed(1)+' '+Y(v).toFixed(1);}).join(' ');
+  return h('svg',{width:'100%',height:H,viewBox:'0 0 '+W+' '+H,preserveAspectRatio:'none',style:{display:'block',overflow:'visible'}},
+    h('path',{d:d,fill:'none',stroke:'var(--wine)',strokeWidth:2,strokeLinejoin:'round',strokeLinecap:'round',vectorEffect:'non-scaling-stroke'}),
+    vs.map(function(v,i){var last=i===vs.length-1;return h('g',{key:i},
+      h('circle',{cx:X(i),cy:Y(v),r:8,fill:'transparent'},h('title',null,fmtData(pts[i].dia)+': '+fmt(v))),
+      last?h('circle',{cx:X(i),cy:Y(v),r:3.5,fill:'var(--wine)',stroke:'#fff',strokeWidth:2,style:{pointerEvents:'none'}}):null);}));
+}
+function TendenciaCompras(){
+  var fh=useHub('fotos');var [per,setPer]=useState(function(){return Number(localStorage.getItem('compras_tend_per'))||30;});
+  var todas=(fh.data&&fh.data.fotos)||[];
+  if(!fh.data)return fh.err?null:h('div',{className:'card note',style:{marginTop:14}},'Carregando tendência…');
+  var desde=addDias(hojeISO(),-per);var pts=todas.filter(function(f){return f.dia>=desde;});
+  if(!pts.length)return null;
+  var ult=pts[pts.length-1];
+  function ref(dias){var alvo=addDias(ult.dia,-dias),r=null;todas.forEach(function(f){if(f.dia<=alvo)r=f;});return r;}
+  var sem=ref(7);
+  return h('div',{className:'card',style:{marginTop:14}},
+    h('div',{className:'card-h',style:{padding:0,marginBottom:10,border:'none'}},h('h2',null,'Tendência'),
+      h('span',{className:'tag-pill',title:'Foto dos indicadores gravada no Hub todo dia às 23:30'},'foto diária · '+todas.length+' dia'+(todas.length>1?'s':'')+' desde '+fmtData(todas[0].dia)),
+      h(Seg,{value:per,onChange:function(v){setPer(v);localStorage.setItem('compras_tend_per',v);},opts:[{v:30,l:'30 dias'},{v:90,l:'90 dias'},{v:365,l:'12 meses'}]})),
+    todas.length<2?h('p',{className:'note',style:{margin:'0 0 10px'}},'A primeira foto foi gravada em '+fmtData(todas[0].dia)+'. As linhas e a comparação com a semana anterior aparecem conforme as fotos de cada noite forem entrando.'):null,
+    h('div',{style:{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(220px,1fr))',gap:12}},
+      TEND_KPIS.map(function(m){
+        var v=ult[m.k],a=sem?sem[m.k]:null,dl=a!=null&&v!=null?v-a:null;
+        var txt=null;
+        if(dl!=null&&a){var pc=Math.round(dl/Math.abs(a)*100);
+          txt=dl===0?'igual à semana passada':(dl>0?'▲ ':'▼ ')+Math.abs(pc)+'% vs '+fmtData(sem.dia)+(m.bom?(dl*m.bom>0?' · melhorou':' · piorou'):'');}
+        var cor=dl==null||!m.bom||dl===0?'var(--muted)':(dl*m.bom>0?'var(--green)':'var(--red)');
+        return h('div',{key:m.k,title:m.tip,style:{border:'1px solid var(--border)',borderRadius:8,padding:'10px 12px'}},
+          h('div',{className:'mut',style:{fontSize:11.5,fontWeight:600}},m.l),
+          h('div',{style:{fontSize:18,fontWeight:700,margin:'2px 0'}},m.fmt(v)),
+          h('div',{style:{fontSize:11,color:cor,minHeight:15}},txt||(todas.length<2?'':'sem foto de 7 dias atrás')),
+          pts.length>1?h(Sparkline,{pts:pts,k:m.k,fmt:m.fmt}):null);
+      })));
+}
 // ── VENDA PERDIDA e ESTOQUE EM EXCESSO (por família: unidade + caixas) ──
 // Venda perdida = itens com venda em 90 dias e estoque zero (fora de compra não conta): venda média/dia × dias.
 //   "Desde que zerou" usa os dias desde a última venda (até 90). É estimativa: a média de 90 dias já inclui dias sem estoque.
@@ -2501,7 +2551,7 @@ function AnalisesPainel({setTab,onFornecedor}){
       pe.exc.lista.length>veExc?h('div',{style:{padding:'8px 14px'}},h('button',{className:'btn btn-sm',onClick:function(){setVeExc(veExc+20);}},'Ver mais')):null,
       h('p',{className:'note',style:{padding:'0 14px 12px'}},'Excesso = estoque que passa de '+EXC_DIAS+' dias de venda média (só a parte de cima, a custo). Parado = item com estoque e nenhuma venda em 90 dias. Antes de recomprar esses itens, escoar (promoção, troca, venda direta).'))
   ):null;
-  return h('div',null,h('div',{className:'grid2',style:{marginTop:14}},
+  return h('div',null,h(TendenciaCompras),h('div',{className:'grid2',style:{marginTop:14}},
     h('div',{className:'card flush'},
       h('div',{className:'card-h'},h('h2',null,'Cobertura do estoque'),h('span',{className:'tag-pill'},'itens com venda em 90 dias'),
         h('button',{className:'btn btn-sm',onClick:function(){setTab('estoque');}},'Ver Estoque →')),
