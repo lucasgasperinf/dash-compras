@@ -3151,7 +3151,7 @@ function pdfOCs(lista,dias){
 }
 
 function OCsRupturaHub({foco,pedidos,setPedidos,setTab,showToast,fornecedores}){
-  var hub=useHub('sugestao');var impHub=useHub('importados');
+  var hub=useHub('sugestao');var impHub=useHub('importados');var pedHub=useHub('pedidos');
   var [dias,setDiasSt]=useState(ocrDias);
   var [diasCustom,setDiasCustom]=useState('');
   var [modo,setModo]=useState(function(){return localStorage.getItem('compras_ocr_modo')||'rup';});
@@ -3169,7 +3169,12 @@ function OCsRupturaHub({foco,pedidos,setPedidos,setTab,showToast,fornecedores}){
 
   var base=useMemo(function(){return sugBase((hub.data&&hub.data.itens)||[],impHub.data);},[hub.data,impHub.data]);
   var r=useMemo(function(){return ocRupCalc(base,store.get('sug_ajustes')||{},diasEf,modo,comSaz);},[base,diasEf,modo,comSaz]);
-  var cadDe=useMemo(function(){var m={};(fornecedores||[]).forEach(function(f){if(f&&f.nome)m[norm(f.nome)]=f;});return function(n){return m[norm(n)]||null;};},[fornecedores]);
+  // cadastro do Compras; sem ele, a condição de pagamento da última OC do fornecedor no SiG
+  var cadDe=useMemo(function(){
+    var m={},u={};(fornecedores||[]).forEach(function(f){if(f&&f.nome)m[norm(f.nome)]=f;});
+    ((pedHub.data&&pedHub.data.ocs)||[]).forEach(function(o){var k=norm(o.forn);if(o.cond&&(!u[k]||o.dt>u[k].dt))u[k]=o;});
+    return function(n){var k=norm(n),c=m[k],o=u[k];if(!c&&!o)return null;return Object.assign({},o?{cond_pagamento:o.cond}:{},c||{},c&&!c.cond_pagamento&&o?{cond_pagamento:o.cond}:{});};
+  },[fornecedores,pedHub.data]);
 
   var grupos=useMemo(function(){
     var b=busca?norm(busca):'';
