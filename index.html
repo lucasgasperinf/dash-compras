@@ -3263,6 +3263,7 @@ function registrarAcaoLote(lote,a){
   var ag=agGet();var k=valKey(lote);ag.acoes[k]=(ag.acoes[k]||[]).concat([a]);
   store.set('agenda',ag);store.audit('validade_acao',{lote:k,faixa:a.faixa,acao:a.acao});return ag;
 }
+function qtdLote(l,q,qu){return l.fator>1?(q>=1?fmtN(q)+' emb. ('+fmtN(qu!=null?qu:q*l.fator)+' un)':fmtN(qu!=null?qu:q*l.fator)+' un'):fmtN(q)+' un';}
 function quemCurto(e){return String(e||'').split('@')[0].split('.')[0].replace(/^./,function(c){return c.toUpperCase();});}
 
 function AgendaHub({pedidos,setTab,abrirOCs,showToast}){
@@ -3287,7 +3288,7 @@ function AgendaHub({pedidos,setTab,abrirOCs,showToast}){
       var feito=valResolvido(ag,l,fx);var ult=valUltAcao(ag,l);
       vt.push({id:'val:'+valKey(l)+':'+fx,tipo:'lote',lote:l,fx:fx,prio:fx==='venc'?0:fx==='30'?1:fx==='60'?2:3,
         txt:VAL_FX[fx].acao.split(':')[0]+': '+l.desc,
-        det:'lote '+l.lote+' · '+(l.dias<0?'vencido há '+(-l.dias)+' dias':'vence '+fmtData(l.validade)+' ('+l.dias+'d)')+' · '+(fx==='venc'?fmtN(l.qtd)+(l.fator>1?' emb.':' un')+' · '+fmtMi(l.qtd*l.custo):'sobra '+fmtN(l.sobra)+(l.fator>1?' emb.':' un')+' · '+fmtMi(l.sobra*l.custo))+
+        det:'lote '+l.lote+' · '+(l.dias<0?'vencido há '+(-l.dias)+' dias':'vence '+fmtData(l.validade)+' ('+l.dias+'d)')+' · '+(fx==='venc'?qtdLote(l,l.qtd,l.qtd_un)+' · '+fmtMi(l.qtd*l.custo):'sobra '+qtdLote(l,l.sobra,l.sobra_un)+' · '+fmtMi(l.sobra*l.custo))+
           (ult&&ult.faixa!==fx?' · antes: '+ult.acao+' ('+fmtData(ult.em)+')':''),
         cor:VAL_FX[fx].cor,feito:feito?(ag.acoes[valKey(l)]||[]).filter(function(a){return a.faixa===fx;}).slice(-1)[0]:null});
     });
