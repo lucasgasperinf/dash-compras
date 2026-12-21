@@ -1102,8 +1102,8 @@ function SugestoesHub({foco,pedidos,setPedidos,setTab,showToast,fornecedores}){
       h('b',{style:{color:'var(--wine)'}},selItens.length+' selecionado'+(selItens.length>1?'s':'')),
       h('span',{className:'mut',style:{fontSize:12}},fmtMi(selItens.reduce(function(a,x){return a+x.valor;},0))+' · '+new Set(selItens.map(function(x){return x.fornF||'Sem fornecedor';})).size+' fornecedor(es)'),
       h('button',{className:'btn btn-primary btn-sm',onClick:criarOC},'Criar OC em rascunho'),
-      h('button',{className:'btn btn-sm',onClick:exportar},'⬇ Excel'),
-      h('button',{className:'btn btn-sm',onClick:exportarPDF},'🖨 PDF'),
+      h('button',{className:'btn btn-sm',onClick:exportar},'↓ Excel'),
+      h('button',{className:'btn btn-sm',onClick:exportarPDF},'↓ PDF'),
       h('button',{className:'btn btn-sm',onClick:function(){setSel({});}},'Limpar seleção')):null,
     h('div',{className:'card flush'},
       h('div',{style:{overflowX:'auto'}},h('table',{className:'tbl'},
@@ -1230,7 +1230,7 @@ function HubToolbar({titulo,hub,ts,onExport}){
   return h('div',{className:'toolbar'},
     h('h1',null,titulo),
     ts?h('span',{className:'tag-pill '+(velho?'warn':'ok'),title:'Último sync do SiG'},'SiG · '+horaSync(ts)):null,
-    onExport?h('button',{className:'btn btn-sm',onClick:onExport,disabled:!hub.data},'⬇ Excel'):null,
+    onExport?h('button',{className:'btn btn-sm',onClick:onExport,disabled:!hub.data},'↓ Excel'):null,
     h('button',{className:'btn btn-sm',onClick:hub.load,disabled:hub.loading},hub.loading?'Atualizando…':'↻ Atualizar'));
 }
 function HubEstado({hub}){
@@ -1690,7 +1690,7 @@ function PedidosHub({pedidos,setPedidos,fornecedores,showToast}){
   var toolbar=h('div',{className:'toolbar'},
     h('h1',null,'Pedidos'),
     hub.data&&hub.data.sync?h('span',{className:'tag-pill ok',title:'Último sync do SiG (OCs via Agenda de Recebimento)'},'SiG · '+horaSync(hub.data.sync.produtos||hub.data.sync.estoque)):null,
-    view!=='rasc'?h('button',{className:'btn btn-sm',onClick:exportar,disabled:view==='imp'?!imp.data:!hub.data},'⬇ Excel'):null,
+    view!=='rasc'?h('button',{className:'btn btn-sm',onClick:exportar,disabled:view==='imp'?!imp.data:!hub.data},'↓ Excel'):null,
     h('button',{className:'btn btn-sm',onClick:function(){hub.load();imp.load();},disabled:hub.loading||imp.loading},hub.loading||imp.loading?'Atualizando…':'↻ Atualizar'));
 
   var kpis=h('div',{className:'metrics'},
@@ -2814,7 +2814,7 @@ function ComprasImportacao(){
 
       h('span',{className:'tag-pill ok',title:'Último sync do SiG'},'SiG · '+horaSync(sug.data.sync&&sug.data.sync.vendas)),
 
-      h('button',{className:'btn btn-sm',onClick:exportar},'⬇ Excel'),
+      h('button',{className:'btn btn-sm',onClick:exportar},'↓ Excel'),
 
       h('button',{className:'btn btn-sm',onClick:function(){sug.load();val.load();imp.load();}},'↻')),
 
@@ -3031,6 +3031,8 @@ function ehSazonal(d){return RX_SAZ.test(d||'');}
 function hojeISO(){var d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10);}
 function addDias(iso,n){var d=new Date(iso+'T12:00:00');d.setDate(d.getDate()+n);return d.toISOString().slice(0,10);}
 function difDias(a,b){return Math.round((new Date(a+'T12:00:00')-new Date(b+'T12:00:00'))/86400000);}
+var AG_CAT={val:'Validade',rup:'Ruptura e OCs',ped:'Pedidos',man:'Rotina',urg:'Urgentes'};
+var AG_COR={val:'#C0392B',rup:'#651D32',ped:'#2E86C1',man:'#7a6575',urg:'#C0392B'};
 var DIAS_SEM=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
 
 // Faixas de ação de validade: quanto mais perto de vencer, mais forte a ação
@@ -3093,23 +3095,59 @@ function ocRupCalc(base,ajustes,dias,modo,comSaz){
 }
 function ocrDias(){return Number(localStorage.getItem('compras_ocr_dias'))||30;}
 
-function imprimirOCs(grupos,dias){
+// Ícones em SVG (os emojis ⬇/🖨 não aparecem em todas as máquinas)
+function Ico({n,s}){
+  var p={xls:'M4 2h9l5 5v13a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm8 1v5h5M6 12l4 6m0-6l-4 6m7-6v6h3',
+    pdf:'M4 2h9l5 5v13a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm8 1v5h5M7 17v-5h2a1.5 1.5 0 0 1 0 3H7m6-3v5m0-5h3m-3 2.5h2',
+    oc:'M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2zM8 8h8M8 12h8M8 16h5',
+    abrir:'M9 6l6 6-6 6',fechar:'M6 9l6 6 6-6'}[n];
+  return h('svg',{width:s||14,height:s||14,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:1.8,strokeLinecap:'round',strokeLinejoin:'round',style:{verticalAlign:'-2px',flex:'none'}},h('path',{d:p}));
+}
+
+// PDF da ordem de compra: uma página por fornecedor, pronta para enviar
+function pdfOCs(lista,dias){
+  // lista: [{forn, itens:[...], oc:'OC-2026-001'|null, cad:{cond_pagamento,lead_time_dias,cnpj}|null}]
+  lista=lista.filter(function(g){return g.itens&&g.itens.length;});
+  if(!lista.length)return false;
   var esc=function(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;');};
-  var brl=function(v){return 'R$ '+(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});};
-  var hoje=new Date().toLocaleDateString('pt-BR'),tg=0,ni=0;
-  var rows=grupos.map(function(g){
-    var t=g.itens.reduce(function(a,x){return a+x.valor;},0);tg+=t;ni+=g.itens.length;
-    return '<tr class="fh"><td colspan="6">'+esc(g.forn)+'<span>'+g.itens.length+' itens · '+brl(t)+'</span></td></tr>'+
-      '<tr class="sh"><td>Cód.</td><td>Produto</td><td class="r">Giro/dia</td><td class="r">Qtd</td><td class="r">Custo</td><td class="r">Valor</td></tr>'+
-      g.itens.map(function(x){return '<tr><td class="m">'+esc(x.cCod)+'</td><td>'+esc(x.cDesc)+(x.curva==='A'?' <b>(A)</b>':'')+'</td><td class="r">'+(Math.round(x.giro*10)/10).toLocaleString('pt-BR')+'</td><td class="r"><b>'+x.qtd+' '+esc(x.un)+'</b></td><td class="r">'+brl(x.custoC)+'</td><td class="r">'+brl(x.valor)+'</td></tr>';}).join('');
+  var brl=function(v){return (v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});};
+  var hoje=new Date(),hj=hoje.toLocaleDateString('pt-BR');
+  var pags=lista.map(function(g){
+    var tot=g.itens.reduce(function(a,x){return a+x.valor;},0),cad=g.cad||{};
+    var lead=Number(cad.lead_time_dias)||0;
+    var ent=lead?new Date(hoje.getTime()+lead*86400000).toLocaleDateString('pt-BR'):'a confirmar';
+    return '<section class="pg">'+
+      '<div class="hd"><div><div class="mk">Amora</div><div class="mk2">Importadora &amp; Distribuidora</div></div>'+
+      '<div class="tt"><div class="t1">'+(g.oc?'Ordem de compra':'Pedido de compra')+'</div><div class="t2">'+(g.oc?esc(g.oc):'proposta · sem número')+'</div></div></div>'+
+      '<div class="box"><div><span>Fornecedor</span><b>'+esc(g.forn)+'</b>'+(cad.cnpj?'<i>CNPJ '+esc(cad.cnpj)+'</i>':'')+'</div>'+
+      '<div><span>Emissão</span><b>'+hj+'</b></div><div><span>Entrega desejada</span><b>'+ent+'</b></div>'+
+      '<div><span>Pagamento</span><b>'+esc(cad.cond_pagamento||'a combinar')+'</b></div></div>'+
+      '<table><thead><tr><th>#</th><th>Código</th><th>Produto</th><th class="r">Qtd</th><th>Un.</th><th class="r">Custo unit.</th><th class="r">Total</th></tr></thead><tbody>'+
+      g.itens.map(function(x,i){return '<tr><td class="c">'+(i+1)+'</td><td class="m">'+esc(x.cCod)+'</td><td>'+esc(x.cDesc)+'</td><td class="r"><b>'+x.qtd+'</b></td><td>'+esc(x.un)+(x.fator>1?' <small>('+x.fator+' un)</small>':'')+'</td><td class="r">'+brl(x.custoC)+'</td><td class="r">'+brl(x.valor)+'</td></tr>';}).join('')+
+      '</tbody><tfoot><tr><td colspan="3">'+g.itens.length+' itens · '+fmtN(g.itens.reduce(function(a,x){return a+x.qtd*x.fator;},0))+' unidades</td><td colspan="3" class="r">Total da OC</td><td class="r">'+brl(tot)+'</td></tr></tfoot></table>'+
+      '<div class="obs"><b>Observações</b><br>Favor confirmar disponibilidade, preço e data de entrega respondendo este pedido. Custos de referência da última compra; vale o preço acordado. Informar o número do pedido na nota fiscal.</div>'+
+      '<div class="ft">Gerado no Amora Compras em '+hj+' · '+esc(_curEmail||'')+(dias?' · reposição para '+dias+' dias de estoque':'')+'</div>'+
+      '</section>';
   }).join('');
-  var css='body{font-family:Arial,sans-serif;margin:20px;color:#2a1a22}table{width:100%;border-collapse:collapse;font-size:11px}td{padding:5px 8px;border-bottom:1px solid #eee}h1{font-size:18px;color:#651D32;margin:0 0 4px}.sub{font-size:12px;color:#7a6575;margin-bottom:14px}.fh td{background:#651D32;color:#fff;font-weight:700;font-size:12px;padding:8px}.fh span{float:right;font-weight:400}.sh td{background:#faf7f8;font-weight:700}.r{text-align:right}.m{font-family:monospace}@media print{.np{display:none}}';
-  var w=window.open('','_blank','width=900,height=700');if(!w)return;
-  w.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>OCs de ruptura '+hoje+'<\/title><style>'+css+'<\/style><\/head><body>'+
-    '<div class="np" style="margin-bottom:12px"><button onclick="window.print()" style="background:#651D32;color:#fff;border:none;padding:8px 18px;border-radius:6px;cursor:pointer">Imprimir / salvar PDF<\/button><\/div>'+
-    '<h1>OCs sugeridas: ruptura — Amora<\/h1><div class="sub">'+hoje+' · cobrir '+dias+' dias · '+ni+' itens · '+grupos.length+' fornecedor(es) · total '+brl(tg)+'<\/div>'+
-    '<table>'+rows+'<\/table><\/body><\/html>');
+  var css='@page{size:A4;margin:14mm}*{box-sizing:border-box}body{font-family:Arial,Helvetica,sans-serif;color:#2a1a22;margin:0;font-size:11px}'+
+    '.pg{page-break-after:always;padding:6px 2px}.pg:last-child{page-break-after:auto}'+
+    '.hd{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #651D32;padding-bottom:10px;margin-bottom:14px}'+
+    '.mk{font-size:26px;font-weight:800;color:#651D32;letter-spacing:-.5px}.mk2{font-size:11px;color:#7a6575}'+
+    '.tt{text-align:right}.t1{font-size:18px;font-weight:700;color:#651D32}.t2{font-size:12px;color:#7a6575;margin-top:2px}'+
+    '.box{display:grid;grid-template-columns:2fr 1fr 1fr 1fr;gap:10px;background:#faf5f7;border:1px solid #ecdfe4;border-radius:8px;padding:10px 12px;margin-bottom:14px}'+
+    '.box span{display:block;font-size:9px;text-transform:uppercase;letter-spacing:.06em;color:#7a6575;margin-bottom:3px}.box b{font-size:12px}.box i{display:block;font-style:normal;color:#7a6575;font-size:10px;margin-top:2px}'+
+    'table{width:100%;border-collapse:collapse}th{background:#651D32;color:#fff;text-align:left;padding:7px 8px;font-size:10px;text-transform:uppercase;letter-spacing:.04em}'+
+    'td{padding:6px 8px;border-bottom:1px solid #eee;vertical-align:top}tbody tr:nth-child(even) td{background:#fcfafb}.r{text-align:right}.c{text-align:center;color:#999}.m{font-family:Consolas,monospace}small{color:#999}'+
+    'tfoot td{font-weight:700;border-top:2px solid #651D32;border-bottom:none;padding-top:9px;font-size:12px}tfoot td:last-child{color:#651D32;font-size:14px}'+
+    '.obs{margin-top:16px;padding:10px 12px;border-left:3px solid #651D32;background:#faf5f7;line-height:1.5}.ft{margin-top:18px;font-size:9px;color:#999;text-align:center}'+
+    '.np{position:sticky;top:0;background:#fff;padding:10px 0;border-bottom:1px solid #eee;margin-bottom:10px;display:flex;gap:10px;align-items:center}@media print{.np{display:none}}';
+  var w=window.open('','_blank','width=960,height=800');if(!w)return false;
+  w.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>'+(lista.length===1?(lista[0].oc||'Pedido')+' - '+esc(lista[0].forn):'OCs de ruptura '+hj)+'<\/title><style>'+css+'<\/style><\/head><body>'+
+    '<div class="np"><button onclick="window.print()" style="background:#651D32;color:#fff;border:none;padding:9px 18px;border-radius:6px;cursor:pointer;font-weight:600">Salvar em PDF / imprimir<\/button><span style="color:#7a6575">Na janela de impressão, escolha “Salvar como PDF”. '+lista.length+' fornecedor(es), uma página cada.<\/span><\/div>'+
+    pags+'<\/body><\/html>');
   w.document.close();
+  setTimeout(function(){try{w.focus();w.print();}catch(e){}},400);
+  return true;
 }
 
 function OCsRupturaHub({foco,pedidos,setPedidos,setTab,showToast,fornecedores}){
@@ -3118,10 +3156,12 @@ function OCsRupturaHub({foco,pedidos,setPedidos,setTab,showToast,fornecedores}){
   var [diasCustom,setDiasCustom]=useState('');
   var [modo,setModo]=useState(function(){return localStorage.getItem('compras_ocr_modo')||'rup';});
   var [comSaz,setComSaz]=useState(false);
+  var [ordem,setOrdem]=useState('prio');
   var [busca,setBusca]=useState(foco&&foco.forn||'');
   var [aberto,setAberto]=useState(function(){var o={};if(foco&&foco.forn)o[foco.forn]=true;return o;});
   var [fora,setFora]=useState({});
   var [qEd,setQEd]=useState({});
+  var [criadas,setCriadas]=useState({}); // forn -> {oc, itens}
   useEffect(function(){if(foco&&foco.forn){setBusca(foco.forn);var o={};o[foco.forn]=true;setAberto(o);}},[foco]);
   function setDias(v){setDiasSt(v);localStorage.setItem('compras_ocr_dias',String(v));}
   useEffect(function(){localStorage.setItem('compras_ocr_modo',modo);},[modo]);
@@ -3129,119 +3169,149 @@ function OCsRupturaHub({foco,pedidos,setPedidos,setTab,showToast,fornecedores}){
 
   var base=useMemo(function(){return sugBase((hub.data&&hub.data.itens)||[],impHub.data);},[hub.data,impHub.data]);
   var r=useMemo(function(){return ocRupCalc(base,store.get('sug_ajustes')||{},diasEf,modo,comSaz);},[base,diasEf,modo,comSaz]);
-  var leadDe=useMemo(function(){var m={};(fornecedores||[]).forEach(function(f){if(f&&f.nome)m[norm(f.nome)]=f;});return function(n){return m[norm(n)]||null;};},[fornecedores]);
+  var cadDe=useMemo(function(){var m={};(fornecedores||[]).forEach(function(f){if(f&&f.nome)m[norm(f.nome)]=f;});return function(n){return m[norm(n)]||null;};},[fornecedores]);
 
-  // aplica exclusões e quantidades editadas
   var grupos=useMemo(function(){
     var b=busca?norm(busca):'';
-    return r.grupos.map(function(g){
+    var arr=r.grupos.map(function(g){
       var its=g.itens.map(function(x){
         var q=qEd[x.cod]!=null?qEd[x.cod]:x.qtd;
         return Object.assign({},x,{qtd:q,valor:q*x.custoC,cobApos:x.giro>0?(x.disp+q*x.fator)/x.giro:null,fora:!!fora[x.cod],ed:qEd[x.cod]!=null});
       });
       var sel=its.filter(function(x){return !x.fora&&x.qtd>0;});
-      return Object.assign({},g,{todos:its,itens:sel,v:sel.reduce(function(a,x){return a+x.valor;},0)});
+      return Object.assign({},g,{todos:its,itens:sel,v:sel.reduce(function(a,x){return a+x.valor;},0),cad:cadDe(g.forn)});
     }).filter(function(g){
       if(!b)return true;
       return norm(g.forn).includes(b)||g.todos.some(function(x){return norm(x.desc).includes(b)||String(x.cod)===busca.trim();});
     });
-  },[r,fora,qEd,busca]);
-  var tot=useMemo(function(){var t={n:0,a:0,v:0};grupos.forEach(function(g){t.n+=g.itens.length;t.v+=g.v;g.itens.forEach(function(x){if(x.curva==='A')t.a++;});});return t;},[grupos]);
+    if(ordem==='valor')arr.sort(function(a,b){return (a.forn==='Sem fornecedor')-(b.forn==='Sem fornecedor')||b.v-a.v;});
+    if(ordem==='az')arr.sort(function(a,b){return (a.forn==='Sem fornecedor')-(b.forn==='Sem fornecedor')||a.forn.localeCompare(b.forn,'pt-BR');});
+    return arr;
+  },[r,fora,qEd,busca,ordem,cadDe]);
+  var validos=grupos.filter(function(g){return g.itens.length&&g.forn!=='Sem fornecedor';});
+  var tot=useMemo(function(){var t={n:0,a:0,v:0};validos.forEach(function(g){t.n+=g.itens.length;t.v+=g.v;g.itens.forEach(function(x){if(x.curva==='A')t.a++;});});return t;},[grupos]);
 
   function rascunhoDe(f){return (pedidos||[]).filter(function(p){return p.status==='Rascunho'&&norm(p.fornecedor_nome)===norm(f);});}
   function paraOC(x){return{id:x.id,cod:x.cCod,produto:x.cDesc,un:x.un,fornecedor_nome:x.fornF||'Sem fornecedor',
     sugestao_pedido:x.qtd,custo_unit:Math.round(x.custoC*100)/100,valor_pedido:Math.round(x.valor*100)/100,
     estoque:x.estP,media_diaria:Math.round(x.giro*10)/10,dias_cobertura:x.cob==null?'':Math.round(x.cob)};}
   function criar(gs){
-    gs=gs.filter(function(g){return g.itens.length&&g.forn!=='Sem fornecedor';});
-    if(!gs.length){showToast('⚠ Nada para lançar (itens sem fornecedor precisam ter o fornecedor definido em Sugestões).');return;}
+    gs=gs.filter(function(g){return g.itens.length&&g.forn!=='Sem fornecedor'&&!criadas[g.forn];});
+    if(!gs.length){showToast('⚠ Nada para lançar.');return;}
     var ja=gs.filter(function(g){return rascunhoDe(g.forn).length;});
     if(ja.length&&!confirm('Já existe OC em rascunho para: '+ja.map(function(g){return g.forn;}).join(', ')+'.\nCriar outra mesmo assim?'))return;
+    if(gs.length>1&&!confirm('Criar '+gs.length+' OCs em rascunho ('+fmtMi(gs.reduce(function(a,g){return a+g.v;},0))+')?'))return;
     var its=[];gs.forEach(function(g){its=its.concat(g.itens);});
     var res=criarOCsFromSugestoes(its.map(paraOC),pedidos);
     setPedidos(res.arr);
-    var ag=agGet();var hoje=hojeISO();gs.forEach(function(g){ag.feito['rup:'+g.forn+':'+hoje]={em:new Date().toISOString(),por:_curEmail||'',nota:'OC '+res.novas.filter(function(o){return o.fornecedor_nome===g.forn;}).map(function(o){return o.id;}).join(', ')};});
-    store.set('agenda',ag);
+    var ag=agGet(),hoje=hojeISO(),cr=Object.assign({},criadas);
+    gs.forEach(function(g){
+      var oc=res.novas.filter(function(o){return o.fornecedor_nome===g.forn;}).map(function(o){return o.id;}).join(', ');
+      cr[g.forn]={oc:oc,itens:g.itens,cad:g.cad};
+      ag.feito['rup:'+g.forn+':'+hoje]={em:new Date().toISOString(),por:_curEmail||'',nota:'OC '+oc};
+    });
+    store.set('agenda',ag);setCriadas(cr);
     store.audit('ocs_ruptura_criar',{ocs:res.novas.map(function(o){return o.id;}),dias:diasEf,itens:its.length});
-    showToast('✅ '+res.novas.length+' OC'+(res.novas.length>1?'s':'')+' em rascunho: '+res.novas.map(function(o){return o.id+' ('+o.fornecedor_nome+')';}).join(', ')+'. Revise e envie em Pedidos.');
-    setTimeout(function(){setTab('pedidos');},1800);
+    showToast('✅ '+res.novas.length+' OC'+(res.novas.length>1?'s':'')+' em rascunho: '+res.novas.map(function(o){return o.id;}).join(', ')+'. Baixe o PDF no card ou revise em Pedidos.');
+  }
+  function pdf(gs){
+    var l=gs.filter(function(g){return g.forn!=='Sem fornecedor';}).map(function(g){var c=criadas[g.forn];return c?{forn:g.forn,itens:c.itens,oc:c.oc,cad:c.cad}:{forn:g.forn,itens:g.itens,oc:null,cad:g.cad};});
+    if(!pdfOCs(l,diasEf))showToast('⚠ Nada para gerar (ou o navegador bloqueou a janela do PDF).');
   }
   function exportar(gs){
-    var rows=[];gs.forEach(function(g){g.itens.forEach(function(x){rows.push({'Fornecedor':g.forn,'Código compra':x.cCod,'Produto':x.cDesc,'Curva':x.curva||'',
+    var rows=[];gs.forEach(function(g){g.itens.forEach(function(x){rows.push({'Fornecedor':g.forn,'OC':(criadas[g.forn]||{}).oc||'','Código compra':x.cCod,'Produto':x.cDesc,'Curva':x.curva||'',
       'Qtd':x.qtd,'Un.':x.un,'Un. por emb.':x.fator,'Custo emb. (R$)':Math.round(x.custoC*100)/100,'Valor (R$)':Math.round(x.valor*100)/100,
       'Estoque (un)':x.estP,'A caminho (un)':x.emOc,'Giro/dia (un)':Math.round(x.giro*10)/10,'Cobertura após (d)':x.cobApos==null?'':Math.round(x.cobApos),'Situação':x.quase?'vai romper em <15d':'em ruptura'});});});
     if(!rows.length){showToast('⚠ Nada para exportar.');return;}
     exportRows('OCs ruptura '+diasEf+'d',rows);
   }
+  function abrirTodos(v){var o={};if(v)grupos.forEach(function(g){o[g.forn]=true;});setAberto(o);}
 
   if(!hub.data)return h('div',null,h(HubToolbar,{titulo:'OCs de ruptura',hub:hub}),h(HubEstado,{hub:hub}));
-  var semF=grupos.filter(function(g){return g.forn==='Sem fornecedor';})[0];
+  var lbl={fontSize:11,fontWeight:600,color:'var(--muted)',textTransform:'uppercase',letterSpacing:'.05em'};
+  var btnI={display:'inline-flex',alignItems:'center',gap:5};
+  var algumAberto=Object.keys(aberto).some(function(k){return aberto[k];});
 
   return h('div',null,
-    h(HubToolbar,{titulo:'OCs de ruptura por fornecedor',hub:hub,ts:hub.data.sync&&hub.data.sync.estoque,onExport:function(){exportar(grupos);}}),
+    h(HubToolbar,{titulo:'OCs de ruptura por fornecedor',hub:hub,ts:hub.data.sync&&hub.data.sync.estoque}),
     h('div',{className:'metrics'},
-      h('div',{className:'metric wine'},h('div',{className:'lbl'},'OCs sugeridas'),h('div',{className:'val'},fmtN(grupos.filter(function(g){return g.itens.length&&g.forn!=='Sem fornecedor';}).length)+' fornecedores'),h('div',{className:'sub'},fmtN(tot.n)+' itens · '+fmtMi(tot.v)+' a custo')),
-      h('div',{className:'metric'+(tot.a?' alert':'')},h('div',{className:'lbl'},'Curva A em ruptura'),h('div',{className:'val'},fmtN(tot.a)+' itens'),h('div',{className:'sub'},'sem estoque e sem OC suficiente')),
-      h('div',{className:'metric'},h('div',{className:'lbl'},'Já cobertos por OC'),h('div',{className:'val'},fmtN(r.cobertos)+' itens'),h('div',{className:'sub'},'em ruptura, mas o que vem já cobre '+diasEf+'d')),
-      h('div',{className:'metric click',onClick:function(){setTab('importacao');},title:'Importados não entram aqui: são planejados em Compras importação'},h('div',{className:'lbl'},'Importados em ruptura'),h('div',{className:'val'},fmtN(r.imp.n)+' itens'),h('div',{className:'sub'},fmtN(r.imp.semCam)+' sem nada a caminho · ver Compras importação →'))
+      h('div',{className:'metric wine',title:'Fornecedores com itens a pedir (sem contar “Sem fornecedor”)'},h('div',{className:'lbl'},'OCs sugeridas'),h('div',{className:'val'},fmtN(validos.length)+' fornecedores'),h('div',{className:'sub'},fmtN(tot.n)+' itens · '+fmtMi(tot.v)+' a custo')),
+      h('div',{className:'metric'+(tot.a?' alert':''),title:'Itens curva A (80% da venda) zerados e sem OC suficiente'},h('div',{className:'lbl'},'Curva A em ruptura'),h('div',{className:'val'},fmtN(tot.a)+' itens'),h('div',{className:'sub'},'sem estoque e sem OC suficiente')),
+      h('div',{className:'metric',title:'Zerados hoje, mas o que já está em OC cobre os dias escolhidos: não entram na sugestão'},h('div',{className:'lbl'},'Já cobertos por OC'),h('div',{className:'val'},fmtN(r.cobertos)+' itens'),h('div',{className:'sub'},'zerados, mas o que vem já cobre '+diasEf+'d')),
+      h('div',{className:'metric click',onClick:function(){setTab('importacao');},title:'Importados não entram aqui: são planejados em Compras importação. Clique para abrir'},h('div',{className:'lbl'},'Importados em ruptura'),h('div',{className:'val'},fmtN(r.imp.n)+' itens'),h('div',{className:'sub'},fmtN(r.imp.semCam)+' sem nada a caminho · abrir →'))
     ),
-    h('div',{className:'card',style:{marginBottom:12,padding:'10px 14px'}},
-      h('div',{style:{display:'flex',gap:10,flexWrap:'wrap',alignItems:'center'}},
-        h('span',{style:{fontSize:12,fontWeight:600,color:'var(--muted)'}},'Estoque para'),
-        h(Seg,{value:diasCustom?'':dias,onChange:function(v){setDias(v);setDiasCustom('');},opts:[15,30,45,60,90].map(function(d){return{v:d,l:d+' dias'};})}),
-        h('input',{type:'number',placeholder:'outro',value:diasCustom,onChange:function(e){setDiasCustom(e.target.value);},style:{width:70}}),
-        h(Seg,{value:modo,onChange:setModo,opts:[{v:'rup',l:'Só ruptura',tip:'Estoque zerado e que vendeu nos últimos 90 dias'},{v:'quase',l:'+ vão romper em 15 dias',tip:'Aproveita o pedido: inclui itens do mesmo fornecedor com menos de 15 dias de cobertura (estoque + a caminho)'}]}),
-        h('label',{style:{fontSize:12,display:'inline-flex',gap:5,alignItems:'center',cursor:'pointer'},title:'Panetone, chocotone, linha de Natal/Páscoa: por padrão ficam de fora fora da época'},
-          h('input',{type:'checkbox',checked:comSaz,style:{width:'auto',margin:0},onChange:function(e){setComSaz(e.target.checked);}}),'Incluir sazonais'+(r.saz.length&&!comSaz?' ('+r.saz.length+' fora)':'')),
-        h('input',{placeholder:'Buscar fornecedor ou produto…',value:busca,onChange:function(e){setBusca(e.target.value);},style:{flex:'1 1 180px',maxWidth:260}}),
-        h('button',{className:'btn btn-sm',style:{marginLeft:'auto'},onClick:function(){imprimirOCs(grupos.filter(function(g){return g.itens.length;}),diasEf);}},'🖨 PDF de todas'),
-        h('button',{className:'btn btn-primary btn-sm',onClick:function(){criar(grupos);}},'Criar todas em rascunho'))),
-    grupos.length===0?h('div',{className:'card note'},'Nenhum item em ruptura para comprar com esses filtros. 🎉'):null,
+    // Filtros
+    h('div',{className:'card',style:{marginBottom:10,padding:'12px 16px',display:'flex',flexDirection:'column',gap:10}},
+      h('div',{style:{display:'flex',gap:14,flexWrap:'wrap',alignItems:'center'}},
+        h('span',{style:lbl},'Estoque para'),
+        h(Seg,{value:diasCustom?'':dias,onChange:function(v){setDias(v);setDiasCustom('');},opts:[15,30,45,60,90].map(function(d){return{v:d,l:d+' dias',tip:'Comprar o suficiente para '+d+' dias de venda'};})}),
+        h('input',{type:'number',placeholder:'outro',title:'Outro número de dias',value:diasCustom,onChange:function(e){setDiasCustom(e.target.value);},style:{width:64}}),
+        h('span',{style:Object.assign({},lbl,{marginLeft:8})},'Itens'),
+        h(Seg,{value:modo,onChange:setModo,opts:[{v:'rup',l:'Só zerados',tip:'Estoque zero e que venderam nos últimos 90 dias'},{v:'quase',l:'+ acabam em 15 dias',tip:'Aproveita o pedido: inclui itens do mesmo fornecedor com menos de 15 dias de cobertura (estoque + a caminho)'}]}),
+        h('label',{style:{fontSize:12,display:'inline-flex',gap:6,alignItems:'center',cursor:'pointer'},title:'Panetone, chocotone, linha de Natal e Páscoa ficam de fora fora da época. Marque para incluir'},
+          h('input',{type:'checkbox',checked:comSaz,style:{width:'auto',margin:0},onChange:function(e){setComSaz(e.target.checked);}}),'Incluir sazonais',r.saz.length&&!comSaz?h('span',{className:'mut'},' ('+r.saz.length+' fora)'):null)),
+      h('div',{style:{display:'flex',gap:10,flexWrap:'wrap',alignItems:'center',borderTop:'1px solid var(--border)',paddingTop:10}},
+        h('input',{placeholder:'Buscar fornecedor, produto ou código…',value:busca,onChange:function(e){setBusca(e.target.value);},style:{flex:'1 1 220px',maxWidth:300}}),
+        h('span',{style:lbl},'Ordenar'),
+        h(Seg,{value:ordem,onChange:setOrdem,opts:[{v:'prio',l:'Prioridade',tip:'Primeiro quem tem curva A zerada, depois quem mais vendeu em 90 dias'},{v:'valor',l:'Valor',tip:'Maior OC primeiro'},{v:'az',l:'A–Z'}]}),
+        h('button',{className:'btn btn-sm',onClick:function(){abrirTodos(!algumAberto);},title:algumAberto?'Recolher todos os fornecedores':'Mostrar os itens de todos os fornecedores'},algumAberto?'Recolher todos':'Expandir todos'),
+        h('span',{style:{marginLeft:'auto',display:'inline-flex',gap:8}},
+          h('button',{className:'btn btn-sm',style:btnI,title:'Baixa uma planilha com os itens de todas as OCs da lista',onClick:function(){exportar(validos);}},h(Ico,{n:'xls'}),'Excel'),
+          h('button',{className:'btn btn-sm',style:btnI,title:'Gera um PDF com uma ordem de compra por fornecedor (uma página cada), pronto para enviar',onClick:function(){pdf(validos);}},h(Ico,{n:'pdf'}),'PDF de todas'),
+          h('button',{className:'btn btn-primary btn-sm',style:btnI,title:'Lança uma OC em rascunho por fornecedor na aba Pedidos',onClick:function(){criar(validos);}},h(Ico,{n:'oc'}),'Criar todas ('+validos.filter(function(g){return !criadas[g.forn];}).length+')')))),
+    grupos.length===0?h('div',{className:'card note'},'Nenhum item zerado para comprar com esses filtros.'):null,
     grupos.map(function(g){
-      var open=!!aberto[g.forn], cad=leadDe(g.forn), rs=rascunhoDe(g.forn), sf=g.forn==='Sem fornecedor';
-      return h('div',{key:g.forn,className:'card',style:{marginBottom:10,padding:0,overflow:'hidden',borderColor:sf?'var(--amber)':g.a?'var(--red-border)':undefined}},
-        h('div',{style:{display:'flex',gap:10,alignItems:'center',flexWrap:'wrap',padding:'12px 16px',cursor:'pointer',background:open?'var(--wine-faint)':'transparent'},
+      var open=!!aberto[g.forn],cad=g.cad,rs=rascunhoDe(g.forn),sf=g.forn==='Sem fornecedor',cr=criadas[g.forn];
+      var prev=g.itens.slice().sort(function(a,b){return b.v90-a.v90;}).slice(0,3).map(function(x){return x.cDesc.split(' - ').slice(0,2).join(' ');});
+      return h('div',{key:g.forn,className:'card',style:{marginBottom:10,padding:0,overflow:'hidden',borderColor:cr?'var(--green)':sf?'var(--amber)':g.a?'var(--red-border)':undefined,borderLeftWidth:g.a&&!cr?4:1}},
+        h('div',{style:{display:'flex',gap:12,alignItems:'center',padding:'12px 16px',cursor:'pointer',background:cr?'var(--green-bg)':open?'var(--wine-faint)':'transparent'},
+            title:open?'Clique para recolher':'Clique para ver e ajustar os itens',
             onClick:function(){var o=Object.assign({},aberto);o[g.forn]=!open;setAberto(o);}},
-          h('span',{style:{fontSize:12,color:'var(--muted)',width:12}},open?'▾':'▸'),
-          h('b',{style:{fontSize:14,color:sf?'var(--amber)':'var(--ink)'}},g.forn),
-          h('span',{className:'tag-pill'},g.itens.length+' de '+g.todos.length+' itens'),
-          g.a?h('span',{className:'tag-pill',style:{background:'var(--red-bg)',color:'var(--red)'}},g.a+' curva A'):null,
-          g.cobertos.length?h('span',{className:'tag-pill',title:'Em ruptura, mas a OC aberta já cobre'},g.cobertos.length+' já em OC'):null,
-          cad&&cad.lead_time_dias?h('span',{className:'mut',style:{fontSize:12}},'lead '+cad.lead_time_dias+'d'+(cad.cond_pagamento?' · '+cad.cond_pagamento:'')):null,
-          g.ult?h('span',{className:'mut',style:{fontSize:12}},'última OC '+fmtData(g.ult)):null,
-          rs.length?h('span',{className:'tag-pill warn',title:'Já existe OC em rascunho no Compras para este fornecedor'},'rascunho '+rs.map(function(p){return p.id;}).join(', ')):null,
-          h('b',{style:{marginLeft:'auto',fontSize:14,color:'var(--wine)'}},fmtMi(g.v)),
-          sf?h('span',{className:'mut',style:{fontSize:12}},'defina o fornecedor em Sugestões'):
-            h('span',{style:{display:'inline-flex',gap:6},onClick:function(e){e.stopPropagation();}},
-              h('button',{className:'btn btn-sm',onClick:function(){exportar([g]);}},'⬇'),
-              h('button',{className:'btn btn-sm',onClick:function(){imprimirOCs([g],diasEf);}},'🖨'),
-              h('button',{className:'btn btn-primary btn-sm',onClick:function(){criar([g]);}},'Criar OC'))),
+          h('span',{style:{color:'var(--muted)'}},h(Ico,{n:open?'fechar':'abrir'})),
+          h('div',{style:{flex:1,minWidth:0}},
+            h('div',{style:{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}},
+              h('b',{style:{fontSize:14,color:sf?'var(--amber)':'var(--ink)'}},g.forn),
+              h('span',{className:'tag-pill',title:'Itens que entram na OC / itens zerados deste fornecedor'},g.itens.length+(g.itens.length!==g.todos.length?' de '+g.todos.length:'')+' itens'),
+              g.a?h('span',{className:'tag-pill',style:{background:'var(--red-bg)',color:'var(--red)'},title:'Itens curva A zerados: prioridade'},g.a+' curva A'):null,
+              g.cobertos.length?h('span',{className:'tag-pill',title:g.cobertos.length+' itens zerados deste fornecedor já têm OC aberta que cobre a necessidade'},g.cobertos.length+' já vêm em OC'):null,
+              rs.length&&!cr?h('span',{className:'tag-pill warn',style:{cursor:'pointer'},title:'Já existe OC em rascunho no Compras para este fornecedor. Clique para abrir Pedidos',onClick:function(e){e.stopPropagation();setTab('pedidos');}},'rascunho '+rs.map(function(p){return p.id;}).join(', ')+' →'):null,
+              cr?h('span',{className:'tag-pill ok'},'✓ '+cr.oc+' criada'):null),
+            h('div',{className:'mut',style:{fontSize:11.5,marginTop:3,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},
+              [cad&&cad.lead_time_dias?'entrega em '+cad.lead_time_dias+'d':null,cad&&cad.cond_pagamento?cad.cond_pagamento:null,g.ult?'última OC '+fmtData(g.ult):null].filter(Boolean).join(' · '),
+              !open&&prev.length?h('span',null,(cad||g.ult?' · ':'')+prev.join(', ')+(g.itens.length>3?' +'+(g.itens.length-3):'')):null)),
+          h('div',{style:{textAlign:'right',flex:'none'}},h('div',{style:{fontSize:15,fontWeight:700,color:'var(--wine)'}},fmtMi(g.v)),h('div',{className:'mut',style:{fontSize:10.5}},'para '+diasEf+' dias')),
+          sf?h('button',{className:'btn btn-sm',title:'Esses itens não têm compra anterior no SiG. Defina o fornecedor na aba Sugestões (clique no nome do fornecedor da linha)',onClick:function(e){e.stopPropagation();setTab('sugestoes');}},'Definir fornecedor →'):
+            h('span',{style:{display:'inline-flex',gap:6,flex:'none'},onClick:function(e){e.stopPropagation();}},
+              h('button',{className:'btn btn-sm',style:btnI,title:'Baixar planilha Excel com os itens desta OC',onClick:function(){exportar([g]);}},h(Ico,{n:'xls'}),'Excel'),
+              h('button',{className:'btn btn-sm',style:btnI,title:cr?'Ordem de compra '+cr.oc+' em PDF, pronta para enviar ao fornecedor':'Pedido em PDF para enviar ao fornecedor (crie a OC antes para sair com o número)',onClick:function(){pdf([g]);}},h(Ico,{n:'pdf'}),'PDF'),
+              cr?h('button',{className:'btn btn-sm',title:'Abrir a OC em Pedidos para enviar e acompanhar',onClick:function(){setTab('pedidos');}},'Ver em Pedidos →')
+                :h('button',{className:'btn btn-primary btn-sm',style:btnI,title:'Lança esta OC em rascunho na aba Pedidos (depois você baixa o PDF com o número)',onClick:function(){criar([g]);}},h(Ico,{n:'oc'}),'Criar OC'))),
         open?h('div',{style:{overflowX:'auto',borderTop:'1px solid var(--border)'}},h('table',{className:'tbl'},
-          h('thead',null,h('tr',null,h('th',{style:{width:28}}),h('th',null,'Produto'),h('th',null,'Curva'),h('th',{className:'num'},'Estoque'),h('th',{className:'num'},'A caminho'),
-            h('th',{className:'num'},'Giro/dia'),h('th',{className:'num'},'Comprar'),h('th',{className:'num'},'Valor'),h('th',{className:'num'},'Cob. após'))),
+          h('thead',null,h('tr',null,h('th',{style:{width:28},title:'Desmarque para tirar o item da OC'}),h('th',null,'Produto'),h('th',null,'Curva'),h('th',{className:'num',title:'Estoque hoje, em unidades'},'Estoque'),h('th',{className:'num',title:'Saldo de OCs abertas, em unidades'},'A caminho'),
+            h('th',{className:'num',title:'Média de venda por dia nos últimos 90 dias, em unidades'},'Giro/dia'),h('th',{className:'num',title:'Quantidade a pedir (editável), em caixa fechada'},'Comprar'),h('th',{className:'num'},'Valor'),h('th',{className:'num',title:'Dias de estoque depois que a compra chegar'},'Cob. após'))),
           h('tbody',null,g.todos.map(function(x){
             return h('tr',{key:x.cod,style:x.fora?{opacity:.45}:null},
-              h('td',null,h('input',{type:'checkbox',checked:!x.fora,onChange:function(){var n=Object.assign({},fora);if(n[x.cod])delete n[x.cod];else n[x.cod]=true;setFora(n);}})),
+              h('td',null,h('input',{type:'checkbox',checked:!x.fora,disabled:!!cr,title:x.fora?'Incluir na OC':'Tirar da OC',onChange:function(){var n=Object.assign({},fora);if(n[x.cod])delete n[x.cod];else n[x.cod]=true;setFora(n);}})),
               h('td',{style:{width:'100%',minWidth:220,maxWidth:0}},
                 h('div',{style:{overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'},title:x.cDesc},x.cDesc),
-                h('div',{className:'mut',style:{fontSize:11}},'cód. '+x.cCod+(x.fator>1?' · cx '+x.fator+' un':'')+(x.quase?' · vai romper em '+Math.round(x.cobOc)+'d':' · em ruptura')+(x.ult?' · última venda '+fmtData(x.ult):''))),
+                h('div',{className:'mut',style:{fontSize:11}},'cód. '+x.cCod+(x.fator>1?' · cx '+x.fator+' un':'')+(x.quase?' · acaba em '+Math.round(x.cobOc)+'d':' · zerado')+(x.ult?' · última venda '+fmtData(x.ult):''))),
               h('td',null,h(CurvaTag,{c:x.curva})),
               h('td',{className:'num'},x.estP>0?fmtN(x.estP):h('span',{style:{color:'var(--red)',fontWeight:600}},'0')),
               h('td',{className:'num'},x.emOc>0?fmtN(x.emOc):h('span',{className:'mut'},'—')),
               h('td',{className:'num'},x.giro.toLocaleString('pt-BR',{maximumFractionDigits:1})),
               h('td',{className:'num',style:{whiteSpace:'nowrap'}},
-                h('input',{type:'number',min:0,value:x.qtd,style:{width:64,textAlign:'right',fontWeight:600,color:x.ed?'var(--wine)':'inherit'},
-                  onChange:function(e){var n=Object.assign({},qEd);var v=e.target.value===''?0:Math.max(0,Math.round(Number(e.target.value)));n[x.cod]=v;setQEd(n);}}),
+                h('input',{type:'number',min:0,value:x.qtd,disabled:!!cr,title:x.ed?'Ajustado à mão':'Sugestão automática; pode editar',style:{width:64,textAlign:'right',fontWeight:600,color:x.ed?'var(--wine)':'inherit'},
+                  onChange:function(e){var n=Object.assign({},qEd);n[x.cod]=e.target.value===''?0:Math.max(0,Math.round(Number(e.target.value)));setQEd(n);}}),
                 ' ',h('span',{className:'mut',style:{fontSize:11}},x.un)),
               h('td',{className:'num'},x.valor>0?fmtMi(x.valor):h('span',{style:{color:'var(--amber)',fontSize:11}},'sem custo')),
               h('td',{className:'num'},x.cobApos==null?'—':fmtN(x.cobApos)+'d'));
           })))):null);
     }),
     h('p',{className:'note',style:{marginTop:10}},
-      'Entram os itens nacionais com estoque zerado que venderam nos últimos 90 dias (ou, na opção “+ vão romper”, os com menos de 15 dias de cobertura). ',
+      'Entram os itens nacionais zerados que venderam nos últimos 90 dias (ou, em “+ acabam em 15 dias”, os com menos de 15 dias de cobertura). ',
       'Comprar = giro/dia × dias escolhidos − (estoque + OCs em aberto), no código da caixa da última compra e arredondado para caixa fechada. ',
-      'Fornecedor e custo vêm da última OC no SiG; sem OC, o fornecedor da marca (inclusive a marca escrita na descrição). Importados ficam em Compras importação; sazonais ficam fora, a não ser que marque “Incluir sazonais”. ',
-      'A OC criada vai para Pedidos em rascunho e marca a tarefa do fornecedor como feita na Agenda.')
+      'Fornecedor, custo e pagamento vêm da última OC no SiG e do cadastro em Fornecedores. Importados ficam em Compras importação; sazonais ficam de fora, a não ser que marque “Incluir sazonais”. ',
+      'Criar a OC lança o rascunho em Pedidos, libera o PDF com o número e marca a tarefa do fornecedor como feita na Agenda.')
   );
 }
 
@@ -3271,8 +3341,11 @@ function AgendaHub({pedidos,setTab,abrirOCs,showToast}){
   var [ag,setAgSt]=useState(agGet);
   var [modal,setModal]=useState(null);
   var [abertos,setAbertos]=useState({});
-  var [novo,setNovo]=useState({txt:'',rec:'',data:hojeISO(),dow:1,dia:1});
+  var [novo,setNovo]=useState({txt:'',rec:'',data:hojeISO(),dow:1,dia:1,cat:'man'});
   var [editRot,setEditRot]=useState(false);
+  var [cat,setCat]=useState(function(){return localStorage.getItem('compras_ag_cat')||'';});
+  var [fech,setFech]=useState({});
+  useEffect(function(){localStorage.setItem('compras_ag_cat',cat);},[cat]);
   var hoje=hojeISO();
   function salvar(n){setAgSt(n);store.set('agenda',n);}
   var manuais=ag.manuais||ROTINAS_PADRAO;
@@ -3327,10 +3400,11 @@ function AgendaHub({pedidos,setTab,abrirOCs,showToast}){
     S.push({k:'ped',t:'Pedidos em aberto',sub:'OCs atrasadas, rascunhos parados e saldos antigos.',itens:pt,carregando:!pHub.data});
 
     // 4) Rotina e lembretes
-    var mt=manuais.filter(function(m){return manualHoje(m,hoje);}).map(function(m){
+    S.push({k:'man',t:'Rotina e lembretes',sub:'Tarefas fixas da semana e lembretes avulsos.',itens:[]});
+    manuais.filter(function(m){return manualHoje(m,hoje);}).forEach(function(m){
       var id=m.rec?'man:'+m.id+':'+hoje:'man:'+m.id;
-      return {id:id,tipo:'manual',m:m,txt:m.txt,det:recTxt(m),cor:'var(--ink)',feito:ag.feito[id]};});
-    S.push({k:'man',t:'Rotina e lembretes',sub:'Tarefas fixas da semana e lembretes avulsos.',itens:mt});
+      var sec=S.filter(function(x){return x.k===(m.cat||'man');})[0]||S[S.length-1];
+      sec.itens.push({id:id,tipo:'manual',m:m,txt:m.txt,det:(sec.k!=='man'?'lembrete · ':'')+recTxt(m),cor:'var(--ink)',feito:ag.feito[id]});});
     return S;
   },[vHub.data,sHub.data,iHub.data,pHub.data,pedidos,ag,hoje]);
 
@@ -3362,8 +3436,9 @@ function AgendaHub({pedidos,setTab,abrirOCs,showToast}){
   function addManual(){
     if(!novo.txt.trim())return;
     var n=agGet();var m={id:'m'+Date.now(),txt:novo.txt.trim(),rec:novo.rec};
+    m.cat=novo.cat||'man';
     if(novo.rec==='semanal')m.dow=Number(novo.dow);if(novo.rec==='mensal')m.dia=Number(novo.dia);if(!novo.rec)m.data=novo.data||hoje;
-    n.manuais=(n.manuais||ROTINAS_PADRAO).concat([m]);salvar(n);setNovo({txt:'',rec:'',data:hoje,dow:1,dia:1});
+    n.manuais=(n.manuais||ROTINAS_PADRAO).concat([m]);salvar(n);setNovo({txt:'',rec:'',data:hoje,dow:1,dia:1,cat:novo.cat});
   }
   function delManual(id){var n=agGet();n.manuais=(n.manuais||ROTINAS_PADRAO).filter(function(m){return m.id!==id;});salvar(n);}
 
@@ -3376,7 +3451,7 @@ function AgendaHub({pedidos,setTab,abrirOCs,showToast}){
       h('input',{type:'checkbox',checked:!!f,onChange:function(){marcar(t);},style:{width:16,height:16,marginTop:2,flex:'none',cursor:'pointer'},title:t.tipo==='lote'?'Registrar a ação tomada neste lote':'Marcar como feita'}),
       h('div',{style:{flex:1,minWidth:0}},
         h('div',{style:{fontSize:13,fontWeight:600,color:f?'var(--muted)':t.cor,textDecoration:f?'line-through':'none',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'},title:t.txt},t.txt),
-        h('div',{className:'mut',style:{fontSize:11.5}},t.det,
+        h('div',{className:'mut',style:{fontSize:11.5}},t.catT?h('span',{className:'tag-pill',style:{fontSize:10,padding:'1px 7px',marginRight:6}},t.catT):null,t.det,
           f?h('span',{style:{color:'var(--green)'}},' · ✓ '+(f.acao?f.acao+(f.obs?' ('+f.obs+')':'')+' · ':'')+(f.nota?f.nota+' · ':'')+quemCurto(f.por)+' '+fmtData(f.em)):null)),
       t.tipo==='manual'&&!t.m.rec?h('button',{className:'btn btn-sm',title:'Apagar lembrete',onClick:function(){delManual(t.m.id);}},'✕'):null,
       t.tipo!=='manual'?h('button',{className:'btn btn-sm',style:{flex:'none'},onClick:function(){abrir(t);}},t.tipo==='oc'?'Ver OC →':'Abrir →'):null);
@@ -3392,24 +3467,41 @@ function AgendaHub({pedidos,setTab,abrirOCs,showToast}){
       h('div',{className:'metric'+(urg?' alert':'')},h('div',{className:'lbl'},'Urgentes em aberto'),h('div',{className:'val'},fmtN(urg)),h('div',{className:'sub'},'vencidos, vencem em ≤ 30 dias, curva A em ruptura, OC atrasada')),
       h('div',{className:'metric'},h('div',{className:'lbl'},'Lotes sem ação'),h('div',{className:'val'},fmtN(secs[0].itens.filter(function(t){return t.tipo==='lote'&&!t.feito;}).length)),h('div',{className:'sub'},'até 90 dias com sobra ou vencidos')),
       h('div',{className:'metric'},h('div',{className:'lbl'},'Próximos 7 dias'),h('div',{className:'val'},fmtN(prox.length)),h('div',{className:'sub'},'lotes mudando de faixa e entregas'))),
-    secs.map(function(s){
+    h('div',{style:{display:'flex',gap:8,flexWrap:'wrap',alignItems:'center',marginBottom:12}},
+      h('span',{style:{fontSize:11,fontWeight:600,color:'var(--muted)',textTransform:'uppercase',letterSpacing:'.05em',marginRight:2}},'Categoria'),
+      [{k:'',t:'Todas'},{k:'urg',t:'Urgentes'}].concat(secs.map(function(s){return {k:s.k,t:AG_CAT[s.k]};})).map(function(c){
+        var n=c.k===''?tot-feitas:c.k==='urg'?urg:secs.filter(function(s){return s.k===c.k;})[0].itens.filter(function(t){return !t.feito;}).length;
+        var on=cat===c.k;
+        return h('button',{key:c.k,onClick:function(){setCat(c.k);},title:c.k==='urg'?'Só o que é urgente, de todas as categorias':c.k?'Só as tarefas de '+c.t:'Todas as tarefas do dia',
+          style:{border:'1px solid '+(on?'var(--wine)':'var(--border)'),background:on?'var(--wine)':'#fff',color:on?'#fff':c.k==='urg'&&n?'var(--red)':'var(--ink)',
+            borderRadius:99,padding:'5px 12px',fontSize:12,fontWeight:600,cursor:'pointer',display:'inline-flex',gap:6,alignItems:'center'}},
+          c.k&&c.k!=='urg'?h('span',{style:{width:8,height:8,borderRadius:99,background:AG_COR[c.k]}}):null,c.t,
+          h('span',{style:{fontWeight:500,opacity:.75}},n));
+      })),
+    (cat==='urg'?[{k:'urg',t:'Urgentes',sub:'O que não pode esperar: vencidos, lotes de até 30 dias, curva A zerada e OC atrasada.',
+        itens:[].concat.apply([],secs.map(function(s){return s.itens.filter(function(t){return t.cor==='var(--red)'&&!t.feito;}).map(function(t){return Object.assign({},t,{catT:AG_CAT[s.k]});});}))}]
+      :cat?secs.filter(function(s){return s.k===cat;}):secs).map(function(s){
       var pend=s.itens.filter(function(t){return !t.feito;}),ok=s.itens.filter(function(t){return t.feito;});
-      var lim=abertos[s.k]?9999:12;
+      var lim=abertos[s.k]?9999:12, fechado=!!fech[s.k];
       return h('div',{key:s.k,className:'card',style:{padding:0,marginBottom:12,overflow:'hidden'}},
-        h('div',{style:{padding:'12px 14px',display:'flex',gap:10,alignItems:'baseline',flexWrap:'wrap'}},
+        h('div',{style:{padding:'12px 14px',display:'flex',gap:10,alignItems:'baseline',flexWrap:'wrap',cursor:'pointer',borderLeft:'4px solid '+(AG_COR[s.k]||'var(--red)')},title:fechado?'Mostrar as tarefas':'Recolher',
+            onClick:function(e){if(e.target.tagName==='BUTTON')return;var o=Object.assign({},fech);o[s.k]=!fechado;setFech(o);}},
+          h('span',{style:{color:'var(--muted)',alignSelf:'center'}},h(Ico,{n:fechado?'abrir':'fechar'})),
           h('b',{style:{fontSize:14,color:'var(--wine)'}},s.t),
           h('span',{className:'tag-pill'+(pend.length?'':' ok')},pend.length?pend.length+' a fazer':'tudo feito'),
           ok.length?h('span',{className:'mut',style:{fontSize:12}},ok.length+' feita'+(ok.length>1?'s':'')):null,
           s.k==='man'?h('button',{className:'btn btn-sm',style:{marginLeft:'auto'},onClick:function(){setEditRot(!editRot);}},editRot?'Fechar':'＋ Lembrete / rotina'):null,
           h('div',{className:'mut',style:{fontSize:11.5,width:'100%'}},s.sub)),
-        s.carregando?h('div',{className:'mut',style:{padding:'0 14px 12px',fontSize:12}},'Buscando dados do SiG…'):null,
-        !s.carregando&&!s.itens.length?h('div',{style:{padding:'0 14px 12px',fontSize:12,color:'var(--green)'}},'Nada pendente aqui hoje.'):null,
-        pend.slice(0,lim).map(linha),
-        pend.length>lim?h('div',{style:{padding:'8px 14px',borderTop:'1px solid var(--border)'}},h('button',{className:'btn btn-sm',onClick:function(){var o=Object.assign({},abertos);o[s.k]=true;setAbertos(o);}},'Mostrar mais '+(pend.length-lim))):null,
-        ok.map(linha),
+        fechado?null:s.carregando?h('div',{className:'mut',style:{padding:'0 14px 12px',fontSize:12}},'Buscando dados do SiG…'):null,
+        !fechado&&!s.carregando&&!s.itens.length?h('div',{style:{padding:'0 14px 12px',fontSize:12,color:'var(--green)'}},'Nada pendente aqui hoje.'):null,
+        fechado?null:pend.slice(0,lim).map(linha),
+        !fechado&&pend.length>lim?h('div',{style:{padding:'8px 14px',borderTop:'1px solid var(--border)'}},h('button',{className:'btn btn-sm',onClick:function(){var o=Object.assign({},abertos);o[s.k]=true;setAbertos(o);}},'Mostrar mais '+(pend.length-lim))):null,
+        fechado?null:ok.map(linha),
         s.k==='man'&&editRot?h('div',{style:{padding:'12px 14px',borderTop:'1px solid var(--border)',background:'var(--surface2)'}},
           h('div',{style:{display:'flex',gap:8,flexWrap:'wrap',alignItems:'center'}},
             h('input',{placeholder:'O que precisa ser feito…',value:novo.txt,onChange:function(e){setNovo(Object.assign({},novo,{txt:e.target.value}));},onKeyDown:function(e){if(e.key==='Enter')addManual();},style:{flex:'1 1 260px'}}),
+            h('select',{value:novo.cat,title:'Em que categoria a tarefa aparece',onChange:function(e){setNovo(Object.assign({},novo,{cat:e.target.value}));}},
+              ['man','val','rup','ped'].map(function(k){return h('option',{key:k,value:k},AG_CAT[k]);})),
             h('select',{value:novo.rec,onChange:function(e){setNovo(Object.assign({},novo,{rec:e.target.value}));}},
               h('option',{value:''},'Uma vez, no dia'),h('option',{value:'diaria'},'Todo dia útil'),h('option',{value:'semanal'},'Toda semana'),h('option',{value:'mensal'},'Todo mês')),
             !novo.rec?h('input',{type:'date',value:novo.data,onChange:function(e){setNovo(Object.assign({},novo,{data:e.target.value}));}}):null,
@@ -3418,6 +3510,7 @@ function AgendaHub({pedidos,setTab,abrirOCs,showToast}){
             h('button',{className:'btn btn-primary btn-sm',onClick:addManual},'Adicionar')),
           h('div',{style:{marginTop:10,fontSize:12}},h('b',null,'Rotinas e lembretes cadastrados'),
             manuais.map(function(m){return h('div',{key:m.id,style:{display:'flex',gap:8,alignItems:'center',padding:'4px 0'}},
+              h('span',{style:{width:8,height:8,borderRadius:99,background:AG_COR[m.cat||'man'],flex:'none'},title:AG_CAT[m.cat||'man']}),
               h('span',{style:{flex:1}},m.txt),h('span',{className:'mut'},recTxt(m)),h('button',{className:'btn btn-sm',onClick:function(){delManual(m.id);}},'✕'));}))):null);
     }),
     h('div',{className:'card',style:{padding:0,overflow:'hidden'}},
