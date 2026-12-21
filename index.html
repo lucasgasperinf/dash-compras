@@ -3493,7 +3493,7 @@ function AgendaHub({pedidos,setTab,abrirOCs,showToast}){
             onClick:function(e){if(e.target.tagName==='BUTTON')return;var o=Object.assign({},fech);o[s.k]=!fechado;setFech(o);}},
           h('span',{style:{color:'var(--muted)',alignSelf:'center'}},h(Ico,{n:fechado?'abrir':'fechar'})),
           h('b',{style:{fontSize:14,color:'var(--wine)'}},s.t),
-          h('span',{className:'tag-pill'+(pend.length?'':' ok')},pend.length?pend.length+' a fazer':'tudo feito'),
+          s.carregando?h('span',{className:'tag-pill'},'carregando…'):h('span',{className:'tag-pill'+(pend.length?'':' ok')},pend.length?pend.length+' a fazer':'tudo feito'),
           ok.length?h('span',{className:'mut',style:{fontSize:12}},ok.length+' feita'+(ok.length>1?'s':'')):null,
           s.k==='man'?h('button',{className:'btn btn-sm',style:{marginLeft:'auto'},onClick:function(){setEditRot(!editRot);}},editRot?'Fechar':'＋ Lembrete / rotina'):null,
           h('div',{className:'mut',style:{fontSize:11.5,width:'100%'}},s.sub)),
