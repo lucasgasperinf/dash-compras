@@ -2291,7 +2291,7 @@ function parseOCERP(file){
 function RupturaHub({onAbrirSugestao}){
   var hub=useHub('ruptura');var sugR=useHub('sugestao');var sv=useSitVer();
   var [verFora,setVerFora]=useState(false);var [gestao,setGestao]=useState(false);
-  var [seg,setSeg]=useState('ativo');
+  var [seg,setSeg]=useState(function(){return sessionStorage.getItem('compras_rup_cls')?'':'ativo';});
   var [curva,setCurva]=useState('');
   var [cls,setCls]=useState(function(){var v=sessionStorage.getItem('compras_rup_cls')||'';sessionStorage.removeItem('compras_rup_cls');if(v){return v;}return '';});
   var [soAlt,setSoAlt]=useState(false);
