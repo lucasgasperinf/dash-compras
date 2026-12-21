@@ -3551,9 +3551,9 @@ function AvisoNovaVersao(){
   if(!nova||fechado)return null;
   return h('div',{role:'status',style:{position:'fixed',left:'50%',transform:'translateX(-50%)',bottom:24,zIndex:10000,background:'var(--wine,#651D32)',color:'#fff',
       borderRadius:24,padding:'8px 8px 8px 18px',boxShadow:'0 8px 24px rgba(0,0,0,.25)',display:'flex',alignItems:'center',gap:12,fontSize:13,fontWeight:600,maxWidth:'calc(100vw - 32px)'}},
-    h('span',null,'Nova versão do Amora Compras disponível'),
+    h('span',{style:{whiteSpace:'nowrap'}},'Nova versão disponível'),
     h('button',{onClick:function(){window.location.reload();},title:'Recarrega a página com a versão nova. Termine o que está editando antes',
-      style:{background:'#fff',color:'var(--wine,#651D32)',border:'none',borderRadius:18,padding:'6px 16px',fontWeight:700,cursor:'pointer',fontSize:12.5}},'Atualizar agora'),
+      style:{background:'#fff',color:'var(--wine,#651D32)',border:'none',borderRadius:18,padding:'6px 16px',fontWeight:700,cursor:'pointer',fontSize:12.5,whiteSpace:'nowrap'}},'Atualizar agora'),
     h('button',{onClick:function(){setFechado(true);},title:'Lembrar depois (o aviso volta na próxima vez que abrir a página)',
       style:{background:'transparent',color:'#fff',border:'none',cursor:'pointer',fontSize:16,padding:'0 8px',opacity:.8}},'×'));
 }
