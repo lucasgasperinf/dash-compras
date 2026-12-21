@@ -3530,7 +3530,7 @@ function AgendaHub({pedidos,setTab,abrirOCs,showToast}){
 
 // ── AVISO DE NOVA VERSÃO ─────────────────────────────────────────────────
 // Aba aberta o dia todo continua rodando o código antigo depois de um deploy.
-// Compara o index.html publicado com o que foi carregado e avisa; a pessoa atualiza quando quiser.
+// Compara o index.html publicado com o que foi carregado e avisa; a pessoa atualiza quando quiser (checa a cada 2 min e ao voltar para a aba).
 function _hashTxt(t){var h=5381;for(var i=0;i<t.length;i++)h=((h<<5)+h+t.charCodeAt(i))|0;return t.length+':'+h;}
 function useNovaVersao(){
   var [nova,setNova]=useState(false);
