@@ -2426,6 +2426,7 @@ function vminSet(cod,campo,val,forn){
   var A=vminAll(),it=Object.assign({},A.itens),fc=famDe(cod),o=Object.assign({},it[fc]||{});
   if(val===''||val==null||!(+val>0))delete o[campo];else o[campo]=+val;
   o.em=new Date().toISOString();o.por=_curEmail||'';
+  var fi=famIndex();o.cods=Object.keys(fi).filter(function(c){return fi[c]===fc;});if(o.cods.indexOf(fc)<0)o.cods.push(fc); // a Agenda de Recebimento procura pelo código da OC
   if(!o.vida&&!o.min)delete it[fc];else it[fc]=o;
   store.set('validade_min',{itens:it,forn:A.forn});store.audit('validade_min',{cod:fc,campo:campo,val:val});_sitAvisar();
 }
