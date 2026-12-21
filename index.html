@@ -2293,6 +2293,7 @@ function RupturaHub({onAbrirSugestao}){
   var [verFora,setVerFora]=useState(false);var [gestao,setGestao]=useState(false);
   var [seg,setSeg]=useState('ativo');
   var [curva,setCurva]=useState('');
+  var [cls,setCls]=useState(function(){var v=sessionStorage.getItem('compras_rup_cls')||'';sessionStorage.removeItem('compras_rup_cls');if(v){return v;}return '';});
   var [soAlt,setSoAlt]=useState(false);
   var [busca,setBusca]=useState('');
   var [marcas,setMarcas]=useState([]);
@@ -2301,7 +2302,7 @@ function RupturaHub({onAbrirSugestao}){
   var itens=useMemo(function(){
     return ((hub.data&&hub.data.itens)||[]).map(function(x){
       var sit=itemSit(x.codigo,x.marca,x.descricao);
-      return Object.assign({},x,{dias:diasDesde(x.ultima_venda),nalt:(x.alternativos||[]).length,cv:x.curva||'Z',sit:sit,fora:sitFora(sit)});
+      return Object.assign({},x,{dias:diasDesde(x.ultima_venda),nalt:(x.alternativos||[]).length,cv:x.curva||'Z',sit:sit,fora:sitFora(sit),cls:classeItem(x.codigo,x.marca,x.descricao,x.ultima_venda,x.pedidos_90d)});
     });
   },[hub.data,sugR.data,sv]);
   var nFora=itens.filter(function(x){return x.fora;}).length;
@@ -2322,16 +2323,17 @@ function RupturaHub({onAbrirSugestao}){
       if(verFora!==!!x.fora)return false;
       if(seg&&x.segmento!==seg&&!verFora)return false;
       if(curva&&x.curva!==curva)return false;
+      if(cls&&x.cls!==cls)return false;
       if(soAlt&&!x.nalt)return false;
       if(marcas.length&&marcas.indexOf(x.marca||'Sem marca')<0)return false;
       if(b&&!(norm(x.descricao).includes(b)||norm(x.codigo).includes(b)||(x.marca&&norm(x.marca).includes(b))))return false;
       return true;
     }),sort);
-  },[itens,seg,curva,soAlt,marcas,busca,sort,verFora]);
+  },[itens,seg,curva,cls,soAlt,marcas,busca,sort,verFora]);
 
   function exportar(){
     exportRows('Ruptura SiG',filtered.map(function(x){return{'Código':x.codigo,'Produto':x.descricao,'Marca':x.marca||'','Curva':x.curva||'',
-      'Segmento':x.segmento,'Qtd 90d':x.qtd_90d,'Pedidos 90d':x.pedidos_90d,'Venda 90d (R$)':x.valor_90d,'Última venda':x.ultima_venda||'',
+      'Segmento':x.segmento,'Classe':CLASSE_L[x.cls]||'','Qtd 90d':x.qtd_90d,'Pedidos 90d':x.pedidos_90d,'Venda 90d (R$)':x.valor_90d,'Última venda':x.ultima_venda||'',
       'Outro código c/ estoque':(x.alternativos||[]).map(function(a){return a.codigo+' ('+Math.round(a.estoque)+' un)';}).join(' · ')};}));
   }
 
@@ -2363,6 +2365,8 @@ function RupturaHub({onAbrirSugestao}){
         h('input',{placeholder:'Buscar produto, código ou marca…',value:busca,onChange:function(e){setBusca(e.target.value);},style:{flex:'1 1 220px',maxWidth:300}}),
         h(MultiSelectFilter,{label:'Marca',options:marcaList,value:marcas,onChange:setMarcas}),
         h(Seg,{value:curva,onChange:setCurva,opts:[{v:'',l:'Todas'},{v:'A',l:'Curva A ('+k.cv.A+')'},{v:'B',l:'B ('+k.cv.B+')'},{v:'C',l:'C ('+k.cv.C+')'}]}),
+        h('select',{value:cls,onChange:function(e){setCls(e.target.value);},title:'Classe do item no Prêmio do Compras: regular entra no prêmio; inativo = decidir se volta ou sai do mix',style:{maxWidth:170}},
+          h('option',{value:''},'Todas as classes'),['reg','inat','saz','imp'].map(function(c){return h('option',{key:c,value:c},CLASSE_L[c]+' ('+itens.filter(function(x){return x.cls===c&&!!x.fora===verFora&&(!seg||verFora||x.segmento===seg);}).length+')');})),
         hub.data.com_alternativo?h('button',{className:'btn btn-sm'+(soAlt?' btn-primary':''),onClick:function(){setSoAlt(!soAlt);},
           title:'Mesmo produto em outra gramatura ou caixa/unidade com estoque (RS + Boeng)'},'🔁 Com estoque em outro código ('+hub.data.com_alternativo+')'):null,
         h('button',{className:'btn btn-sm'+(verFora?' btn-primary':''),onClick:function(){setVerFora(!verFora);},title:verFora?'Voltar para a ruptura dos itens ativos':'Itens zerados marcados como não recomprar, sazonal ou descontinuado: não contam como ruptura'},verFora?'← Itens ativos':'Fora de compra ('+nFora+')'),
@@ -2390,7 +2394,7 @@ function RupturaHub({onAbrirSugestao}){
             return h('tr',{key:x.produto_id},
               h('td',{style:{width:'100%',minWidth:200,maxWidth:0}},
                 h('div',{style:{overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'},title:x.descricao},x.descricao),
-                h('div',{className:'mut',style:{fontSize:11}},x.codigo+(x.marca?' · '+x.marca:'')),h(SitSelect,{cod:x.codigo,marca:x.marca,desc:x.descricao})),
+                h('div',{className:'mut',style:{fontSize:11}},x.codigo+(x.marca?' · '+x.marca:''),h(ClasseTag,{c:x.cls})),h(SitSelect,{cod:x.codigo,marca:x.marca,desc:x.descricao})),
               h('td',null,h(CurvaTag,{c:x.curva})),
               h('td',null,h('span',{style:{fontSize:11,fontWeight:600,padding:'1px 7px',borderRadius:4,color:st[0],background:st[1]}},st[2])),
               h('td',{className:'num'},fmtN(x.qtd_90d)),
@@ -2520,7 +2524,7 @@ function PremioCompras({setTab}){
   var ult=((fh.data&&fh.data.fotos)||[]).slice(-1)[0]||{};
   function degrau(p){return p==null?'sem dado':p>=120?'120% (110% da meta)':p>=100?'100% (meta)':p>=75?'75% (95% da meta)':p>=50?'50% (90% da meta)':'0% (abaixo de 90%)';}
   function barra(real,meta,menor){ // menor é melhor
-    var pct=!real?120:menor?meta/real*100:real/meta*100;var w=Math.max(2,Math.min(100,pct/120*100));
+    var pct=menor?(!real?120:meta/real*100):(meta?real/meta*100:0);var w=Math.max(2,Math.min(100,pct/120*100));
     var cor=pct>=100?'var(--green)':pct>=90?'var(--amber)':'var(--red)';
     return h('div',{style:{position:'relative',height:8,background:'var(--surface2)',borderRadius:4,margin:'6px 0 2px'}},
       h('div',{style:{width:w+'%',height:8,borderRadius:4,background:cor}}),
@@ -2556,17 +2560,18 @@ function PremioCompras({setTab}){
         h('span',null,h('b',null,(G.batidas||0)+' de '+Object.keys(mins).length),' linhas no mínimo · meta 5 de 6 (4 de 6 paga 50%)'),
         Object.keys(mins).map(function(k){var x=lin[k];return (PR_LIN_L[k]||k)+' '+(x&&x.mg!=null?x.mg+'%':'—')+(x&&x.mg>=mins[k]?' ✓':' ✗')+' (mín. '+mins[k]+'%)';}).join(' · ')),
       linha('Estoque nacional',30,E.pago,
-        h('span',null,'Venda perdida nacional sem ação, média do mês: ',h('b',null,fmtMi(E.perda_media)+'/mês'),' · meta até ',fmtMi(E.meta)),
-        'Excesso nacional (acima de 90 dias, sem Alva Oliva): '+fmtMi(E.excesso_media)+(E.travado?' — passou da trava de '+fmtMi(E.trava)+': o indicador paga metade':' · trava em '+fmtMi(E.trava))+
-          '. Não contam: fora de compra, sazonal fora da temporada e item com OC no prazo (OC sem previsão vence pelo prazo do fornecedor).',
-        E.perda_media,E.meta,true),
+        h('span',null,'Disponibilidade dos nacionais regulares A+B, média do mês: ',h('b',null,E.disp==null?'—':(E.disp*100).toFixed(1).replace('.',',')+'%'),' · meta ',Math.round((E.meta||0)*100)+'%'),
+        'Apoio: curva A '+(E.disp_a==null?'—':(E.disp_a*100).toFixed(1).replace('.',',')+'%')+' · contando OC no prazo como disponível '+(E.disp_oc==null?'—':(E.disp_oc*100).toFixed(1).replace('.',',')+'%')+
+          '. Excesso nacional (acima de 90 dias, sem Alva Oliva): '+fmtMi(E.excesso_media)+(E.travado?' — passou da trava de '+fmtMi(E.trava)+': o indicador paga metade':' · trava em '+fmtMi(E.trava))+
+          '. Só entra item regular: sazonal e inativo ficam fora (filtro Classe na Ruptura).',
+        E.disp,E.meta,false),
       h('div',{style:{display:'flex',gap:8,marginTop:10,flexWrap:'wrap'}},
         h('button',{className:'btn btn-sm',onClick:function(){setAberto(!aberto);}},aberto?'Esconder detalhes':'Ver o que pesa hoje'),
         h('button',{className:'btn btn-sm',onClick:function(){setTab('validades');},title:'Registrar plano para os lotes que vencem em até 60 dias'},'Validades →'),
         h('button',{className:'btn btn-sm',onClick:function(){setTab('pedidos');},title:'Preencher a previsão de entrega das OCs abertas'},'Pedidos →')),
       aberto?h('div',{style:{marginTop:10}},
-        h('b',{style:{fontSize:12}},'Venda perdida nacional sem ação hoje: '+fmtMi(ult.perda_nac_sem_acao)+'/mês em '+fmtN(ult.perda_nac_sem_acao_n)+' itens (maiores)'),
-        h('table',{className:'tbl',style:{marginTop:4}},h('tbody',null,(ult.perda_nac_lista||[]).map(function(x){
+        h('b',{style:{fontSize:12}},'Regulares A+B zerados hoje (maiores vendas): disponibilidade '+(ult.disp_reg_ab==null?'—':(ult.disp_reg_ab*100).toFixed(1).replace('.',',')+'%')+', '+fmtN(ult.reg_ab_zer_n)+' de '+fmtN(ult.reg_ab_n)+' itens zerados'),
+        h('table',{className:'tbl',style:{marginTop:4}},h('tbody',null,(ult.reg_ab_zer_lista||[]).map(function(x){
           return h('tr',{key:x.cod},h('td',{style:{width:'100%',maxWidth:0}},h('div',{style:{overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},x.desc),h('div',{className:'mut',style:{fontSize:11}},x.cod+' · '+(x.forn||'sem fornecedor'))),
             h('td',{className:'num',style:{fontWeight:600}},fmtMi(x.mes)+'/mês'));}))),
         (ms.length>1?h('div',{className:'mut',style:{fontSize:11.5,marginTop:8}},'Meses do trimestre: '+ms.map(function(x){return prMesL(x.mes)+' '+fmtMi(x.valor)+(x.fechado?' (fechado)':'');}).join(' · ')):null)):null,
@@ -3448,7 +3453,21 @@ function ComprasImportacao(){
 
 
 // ── AGENDA, OCs DE RUPTURA E PLANO ANTI-VENCIMENTO (21/12/26) ─────────────
-var RX_SAZ=/panet|chocoton|natal|p[aá]scoa|colomba|ovo de/i;
+var RX_SAZ=/panet|chocot+on|natal|p[aá]scoa|colomba|ovo de|advent|butter cookies/i;
+// Classe do item (Prêmio do Compras 2027, regra 2.3): importado; sazonal; inativo (não recomprar/descontinuado,
+// última venda há mais de 45 dias ou 3 pedidos ou menos em 90 dias); regular = o resto (é o que entra no prêmio).
+var CLASSE_L={reg:'Regular',saz:'Sazonal',inat:'Inativo',imp:'Importado'};
+var CLASSE_COR={reg:'var(--green)',saz:'var(--blue)',inat:'var(--muted)',imp:'var(--wine)'};
+var CLASSE_TIP={reg:'Nacional regular: entra no prêmio (disponibilidade A+B)',saz:'Sazonal: fora do prêmio, tem indicador de campanha',inat:'Inativo: decidir se volta ou sai do mix',imp:'Importado: fica para um segundo momento no prêmio'};
+function classeItem(cod,marca,desc,ult,ped){
+  if(/^\[IMP/.test(desc||''))return 'imp';
+  var st=itemSit(cod,marca,desc);
+  if(st&&st.s==='saz')return 'saz';
+  if(st&&(st.s==='nao'||st.s==='desc'))return 'inat';
+  if(!ult||difDias(hojeISO(),String(ult).slice(0,10))>45||(+ped||0)<=3)return 'inat';
+  return 'reg';
+}
+function ClasseTag({c}){return c?h('span',{className:'tag-pill',title:CLASSE_TIP[c],style:{fontSize:10,color:CLASSE_COR[c],borderColor:CLASSE_COR[c],marginLeft:6}},CLASSE_L[c]):null;}
 function ehSazonal(d){return RX_SAZ.test(d||'');}
 function hojeISO(){var d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10);}
 function addDias(iso,n){var d=new Date(iso+'T12:00:00');d.setDate(d.getDate()+n);return d.toISOString().slice(0,10);}
@@ -3820,6 +3839,9 @@ function AgendaHub({pedidos,setTab,abrirOCs,showToast}){
         rt.push({id:id,tipo:'oc',forn:g.forn,prio:g.a?0:1,txt:sf?'Definir fornecedor de '+g.itens.length+' itens em ruptura':'Fazer OC '+g.forn,
           det:g.itens.length+' itens em ruptura'+(g.a?' ('+g.a+' curva A)':'')+' · '+fmtMi(g.v)+' para '+ocrDias()+' dias de estoque',cor:g.a?'var(--red)':'var(--ink)',feito:ag.feito[id]});
       });
+      var inat=(sHub.data.itens||[]).filter(function(x){return !/^\[IMP/.test(x.desc||'')&&(+x.est||0)<=0&&(+x.q90||0)>0&&!sitFora(itemSit(x.cod,x.marca,x.desc))&&classeItem(x.cod,x.marca,x.desc,x.ult,x.ped)==='inat';});
+      if(inat.length){var semI=hoje.slice(0,4)+'-s'+Math.ceil(difDias(hoje,hoje.slice(0,4)+'-01-01')/7),inid='inat:'+semI;
+        rt.push({id:inid,tipo:'link',ir:'ruptura',pre:'inat',txt:'Decidir: volta ou sai do mix ('+inat.length+' nacionais inativos zerados)',det:'última venda há mais de 45 dias ou até 3 pedidos em 90 dias · marque "não recomprar" ou peça a OC · venda 90d '+fmtMi(inat.reduce(function(a,x){return a+(+x.v90||0);},0)),cor:'var(--muted)',feito:ag.feito[inid]});}
       if(r.imp.semCam){var iid='imp:'+hoje;rt.push({id:iid,tipo:'link',ir:'importacao',txt:'Revisar o plano de importação',det:r.imp.semCam+' importados em ruptura sem nada a caminho',cor:'var(--amber)',feito:ag.feito[iid]});}
     }
     S.push({k:'rup',t:'Ruptura — OCs do dia',sub:'Uma tarefa por fornecedor com itens em ruptura. Criar a OC marca a tarefa como feita.',itens:rt,carregando:!sHub.data});
@@ -3872,7 +3894,7 @@ function AgendaHub({pedidos,setTab,abrirOCs,showToast}){
   function abrir(t){
     if(t.tipo==='oc')abrirOCs(t.forn==='Sem fornecedor'?'':t.forn);
     else if(t.tipo==='lote')setTab('validades');
-    else if(t.ir)setTab(t.ir);
+    else if(t.ir){if(t.pre)sessionStorage.setItem('compras_rup_cls',t.pre);setTab(t.ir);}
   }
   function addManual(){
     if(!novo.txt.trim())return;
