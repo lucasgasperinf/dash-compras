@@ -187,6 +187,9 @@ var DATA_SCOPE='shared';      // Compras usa dados compartilhados
 var PORTAL_URL='https://amoraportal.netlify.app';
 // Cliente Supabase (auth + sessão). O acesso a dados continua via REST no store.
 var sbc=window.supabase.createClient(SUPA_URL,SUPA_KEY);
+// Dados do Hub: a função exige o login (token da sessão, sempre o atual, renovado pelo supabase-js)
+function hubFetch(q){return sbc.auth.getSession().then(function(r){var s=r&&r.data?r.data.session:null;var t=s?s.access_token:_token;
+  return fetch('/.netlify/functions/hub?q='+q,{headers:{Authorization:'Bearer '+(t||'')}});});}
 
 // ── UTILS ────────────────────────────────────────────────────────────────
 function uid(){return 'c'+Date.now().toString(36)+(Math.random()*0xFFFFF|0).toString(36);}
@@ -1349,7 +1352,7 @@ function useHub(q){
   var [loading,setLoading]=useState(false);
   function load(){
     setLoading(true);
-    fetch('/.netlify/functions/hub?q='+q)
+    hubFetch(q)
       .then(function(r){return r.json();})
       .then(function(d){if(d.error)setErr(d.error);else{_hubCache[q]=d;setData(d);setErr(null);}})
       .catch(function(e){setErr(e.message);})
@@ -4115,7 +4118,7 @@ function App(){
   var [hubLoading,setHubLoading]=useState(false);
   function loadHub(){
     setHubLoading(true);
-    fetch('/.netlify/functions/hub?q=painel')
+    hubFetch('painel')
       .then(function(r){return r.json();})
       .then(function(d){if(d.error)setHubErr(d.error);else{setHub(d);setHubErr(null);}})
       .catch(function(e){setHubErr(e.message);})
