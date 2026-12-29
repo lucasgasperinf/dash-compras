@@ -4040,6 +4040,8 @@ function AgendaHub({pedidos,setTab,abrirOCs,showToast}){
     if(sHub.data){
       var r=ocRupCalc(sugBase(sHub.data.itens||[],iHub.data),store.get('sug_ajustes')||{},ocrDias(),'rup',false);
       r.grupos.forEach(function(g){
+        var PRx=prHub.data&&prHub.data.atual;   // OC já criada pela proposta da semana: a tarefa some
+        if(PRx&&difDias(hoje,PRx.semana)<7&&(((semDecAll()[PRx.semana])||{})._oc||{})[g.forn])return;
         if(!g.a)return;   // 29/12/26 (Lucas): o resto da ruptura vai na proposta de segunda (Compras da semana); aqui só curva A zerada
         var id='rup:'+g.forn+':'+hoje,sf=g.forn==='Sem fornecedor';
         rt.push({id:id,tipo:'oc',forn:g.forn,prio:g.a?0:1,txt:sf?'Definir fornecedor de '+g.a+' itens curva A zerados':'Fazer OC '+g.forn+' (curva A zerada)',
