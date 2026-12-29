@@ -3694,12 +3694,12 @@ function ComprasSemanaHub({pedidos,setPedidos,setTab,showToast,fornecedores}){
             h('button',{className:'btn btn-sm',onClick:function(){pdf(g);},disabled:!g.sel.length,title:'PDF do pedido para enviar ao fornecedor'},'PDF'),
             g.oc?null:h('button',{className:'btn btn-sm btn-primary',onClick:function(){criar(g);},disabled:!g.sel.length||g.forn==='Sem fornecedor',title:'Cria a OC em rascunho em Pedidos com os itens aceitos'},'Criar OC'))),
         ab?h('div',{style:{overflowX:'auto',marginTop:8}},
-          h('table',{className:'tbl',style:{fontSize:12,width:'100%'}},
+          h('table',{className:'tbl',style:{fontSize:12,width:'100%',minWidth:780}},
             h('thead',null,h('tr',null,['Produto','Estoque','A caminho','Comprador','Revisor','Comprar','Valor',''].map(function(t,i){return h('th',{key:i,style:{textAlign:i>0&&i<4||i===5||i===6?'right':'left'}},t);}))),
             h('tbody',null,lin.map(function(x){
               var rec=x.dec&&x.dec.st==='rec',ed=x.dec&&x.dec.qtd!=null;
               return h('tr',{key:x.cod,style:{opacity:x.qtd>0?1:.55}},
-                h('td',null,h('div',null,h('b',null,x.cCod),' ',h(CurvaTag,{c:x.curva})),h('div',{style:{maxWidth:330}},x.cDesc)),
+                h('td',{style:{minWidth:210}},h('div',null,h('b',null,x.cCod),' ',h(CurvaTag,{c:x.curva})),h('div',{style:{maxWidth:330}},x.cDesc)),
                 h('td',{style:{textAlign:'right'},title:'Estoque hoje e quantos dias ele cobre somando o que está a caminho'},fmtN(x.est),h('div',{className:'mut'},x.cob+'d')),
                 h('td',{style:{textAlign:'right'}},x.emOc?fmtN(x.emOc):'—'),
                 h('td',{style:{textAlign:'right'},title:x.motivo},h('b',null,fmtN(x.qtdComp)),' '+x.un,h('div',{className:'mut',style:{maxWidth:200,marginLeft:'auto'}},x.gatilho)),
