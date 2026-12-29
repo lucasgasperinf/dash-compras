@@ -4040,8 +4040,9 @@ function AgendaHub({pedidos,setTab,abrirOCs,showToast}){
     if(sHub.data){
       var r=ocRupCalc(sugBase(sHub.data.itens||[],iHub.data),store.get('sug_ajustes')||{},ocrDias(),'rup',false);
       r.grupos.forEach(function(g){
+        if(!g.a)return;   // 29/12/26 (Lucas): o resto da ruptura vai na proposta de segunda (Compras da semana); aqui só curva A zerada
         var id='rup:'+g.forn+':'+hoje,sf=g.forn==='Sem fornecedor';
-        rt.push({id:id,tipo:'oc',forn:g.forn,prio:g.a?0:1,txt:sf?'Definir fornecedor de '+g.itens.length+' itens em ruptura':'Fazer OC '+g.forn,
+        rt.push({id:id,tipo:'oc',forn:g.forn,prio:g.a?0:1,txt:sf?'Definir fornecedor de '+g.a+' itens curva A zerados':'Fazer OC '+g.forn+' (curva A zerada)',
           det:g.itens.length+' itens em ruptura'+(g.a?' ('+g.a+' curva A)':'')+' · '+fmtMi(g.v)+' para '+ocrDias()+' dias de estoque',cor:g.a?'var(--red)':'var(--ink)',feito:ag.feito[id]});
       });
       var inat=(sHub.data.itens||[]).filter(function(x){return !/^\[IMP/.test(x.desc||'')&&(+x.est||0)<=0&&(+x.q90||0)>0&&!sitFora(itemSit(x.cod,x.marca,x.desc))&&classeItem(x.cod,x.marca,x.desc,x.ult,x.ped)==='inat';});
@@ -4057,7 +4058,7 @@ function AgendaHub({pedidos,setTab,abrirOCs,showToast}){
       if(gS.length)rt.unshift({id:sid,tipo:'link',ir:'semana',prio:0,txt:'Revisar as compras da semana ('+gS.length+' fornecedor'+(gS.length>1?'es':'')+')',
         det:'proposta do Comprador conferida pelo Revisor · '+fmtMi(gS.reduce(function(a,g){return a+g.itens.reduce(function(b,l){return b+semFinal(l,dS)*l.custoC;},0);},0))+' a decidir',cor:'#651D32',feito:ag.feito[sid]});
     }
-    S.push({k:'rup',t:'Ruptura — OCs do dia',sub:'Uma tarefa por fornecedor com itens em ruptura. Criar a OC marca a tarefa como feita.',itens:rt,carregando:!sHub.data});
+    S.push({k:'rup',t:'Ruptura — OCs do dia',sub:'Toda segunda: as compras da semana (Comprador + Revisor). No meio da semana, uma tarefa por fornecedor só quando há curva A zerada. Criar a OC marca a tarefa como feita.',itens:rt,carregando:!sHub.data});
 
     // 3) Pedidos em aberto
     var pt=[];
