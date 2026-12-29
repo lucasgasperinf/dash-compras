@@ -14,6 +14,7 @@ const RPCS = {
   fotos: 'hub_fotos_compras',
   premio: 'hub_premio_compras',
   entradas: 'hub_entradas_compras',
+  proposta: 'hub_proposta_compras',
   importados: 'compras_importados', // projeto da ferramenta de Importação (amoraimport)
 };
 const IMP_URL  = 'https://wnacxxayxfqviksmvxkc.supabase.co';

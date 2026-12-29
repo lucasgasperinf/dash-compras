@@ -306,7 +306,7 @@ var store={
   loadAll:async function(){
     _loaded=false;
     if(!_token){
-      ['fornecedores','sugestoes','pedidos','oc_seq','validades','sug_ajustes','imp_plano','agenda','itens_sit','validade_min'].forEach(function(k){var l=_rl(k);if(l&&l.v!==undefined)_cache[k]=l.v;});
+      ['fornecedores','sugestoes','pedidos','oc_seq','validades','sug_ajustes','imp_plano','agenda','itens_sit','validade_min','proposta_dec'].forEach(function(k){var l=_rl(k);if(l&&l.v!==undefined)_cache[k]=l.v;});
       _loaded=true;return;
     }
     try{
@@ -318,7 +318,7 @@ var store={
     }catch(e){
       console.warn('[loadAll]',e.message);
       _setSync('error','Sem conexão — dados locais');
-      ['fornecedores','sugestoes','pedidos','oc_seq','validades','sug_ajustes','imp_plano','agenda','itens_sit','validade_min'].forEach(function(k){var l=_rl(k);if(l&&l.v!==undefined&&!_cache[k])_cache[k]=l.v;});
+      ['fornecedores','sugestoes','pedidos','oc_seq','validades','sug_ajustes','imp_plano','agenda','itens_sit','validade_min','proposta_dec'].forEach(function(k){var l=_rl(k);if(l&&l.v!==undefined&&!_cache[k])_cache[k]=l.v;});
       _loaded=true;
     }
   },
@@ -652,7 +652,7 @@ function Header({email,onLogout}){
 // ── MENU LATERAL ─────────────────────────────────────────────────────────
 var NAV=[
   {g:'Visão',    itens:[{id:'agenda',l:'Agenda'},{id:'painel',l:'Painel'},{id:'analises',l:'Análises'},{id:'ruptura',l:'Ruptura SiG'}]},
-  {g:'Comprar',  itens:[{id:'ocsrup',l:'OCs de ruptura'},{id:'sugestoes',l:'Sugestões'},{id:'importacao',l:'Compras importação'},{id:'pedidos',l:'Pedidos'},{id:'fornecedores',l:'Fornecedores'}]},
+  {g:'Comprar',  itens:[{id:'semana',l:'Compras da semana'},{id:'ocsrup',l:'OCs de ruptura'},{id:'sugestoes',l:'Sugestões'},{id:'importacao',l:'Compras importação'},{id:'pedidos',l:'Pedidos'},{id:'fornecedores',l:'Fornecedores'}]},
   {g:'Estoque',  itens:[{id:'estoque',l:'Estoque'},{id:'validades',l:'Validades'},{id:'valmin',l:'Validade mínima'}]}
 ];
 function SideNav({tab,setTab,badges,mini,setMini}){
@@ -3592,6 +3592,132 @@ function recTxt(m){
   return m.rec==='diaria'?'todo dia útil':m.rec==='semanal'?'toda '+DIAS_SEM[Number(m.dow)||0]:m.rec==='mensal'?'todo dia '+m.dia:m.data?'em '+fmtData(m.data):'';
 }
 
+// ── COMPRAS DA SEMANA (agentes Comprador + Revisor; proposta gerada no Netlify toda segunda às 6h) ──
+// A Amanda decide linha a linha: segue o revisor, muda a quantidade, recusa ou inclui uma linha cortada. O aceito vira OC em rascunho.
+var REV_L={ok:'Aprovada',ajustada:'Ajustada',cortada:'Cortada',pendente:'Pendente'};
+var REV_COR={ok:'var(--green)',ajustada:'var(--amber)',cortada:'var(--muted)',pendente:'var(--red)'};
+function semDecAll(){return store.get('proposta_dec')||{};}
+function semFinal(ln,dec){ // quantidade que vale: a da Amanda, senão a do revisor
+  var d=dec&&dec[ln.cod];
+  if(d&&d.st==='rec')return 0;
+  if(d&&d.qtd!=null)return Number(d.qtd)||0;
+  return ln.rev.qtd;
+}
+function ComprasSemanaHub({pedidos,setPedidos,setTab,showToast,fornecedores}){
+  var hub=useHub('proposta');
+  var [ver,setVer]=useState(0);
+  var [gerando,setGerando]=useState(false);
+  var [verCort,setVerCort]=useState(false);
+  var [aberto,setAberto]=useState({});
+  var P=hub.data&&hub.data.atual;
+  var semana=P?P.semana:null;
+  var all=semDecAll();var dec=(semana&&all[semana])||{};
+  var ocs=dec._oc||{};
+  function salvarDec(n){var a=semDecAll();a[semana]=n;store.set('proposta_dec',a);setVer(ver+1);}
+  function setLinha(cod,v){var n=Object.assign({},dec);if(v==null)delete n[cod];else n[cod]=Object.assign({por:_curEmail||'',em:new Date().toISOString()},v);salvarDec(n);}
+  function gerar(){
+    if(!confirm('Gerar a proposta da semana de novo com os dados de agora?\nAs decisões já tomadas nesta semana ficam guardadas.'))return;
+    setGerando(true);
+    sbc.auth.getSession().then(function(r){var s=r&&r.data?r.data.session:null;
+      return fetch('/.netlify/functions/proposta',{method:'POST',headers:{Authorization:'Bearer '+((s&&s.access_token)||_token||'')}});})
+      .then(function(r){return r.json();})
+      .then(function(d){if(d.error)throw new Error(d.error);hub.load();showToast('✓ Proposta gerada: '+d.resumo.linhas+' linhas');})
+      .catch(function(e){showToast('⚠ '+e.message);})
+      .finally(function(){setGerando(false);});
+  }
+  var cadN=useMemo(function(){var m={};(fornecedores||[]).forEach(function(f){if(f&&f.nome)m[norm(f.nome)]=f;});return m;},[fornecedores]);
+  var grupos=useMemo(function(){
+    if(!P)return [];
+    return (P.grupos||[]).map(function(g){
+      var its=g.itens.map(function(ln){var q=semFinal(ln,dec);return Object.assign({},ln,{qtdComp:ln.qtd,qtd:q,valor:Math.round(q*ln.custoC*100)/100,dec:dec[ln.cod]||null,cobFinal:ln.giro>0?Math.round((ln.est+ln.emOc+q*ln.fator)/ln.giro):null});});
+      var sel=its.filter(function(x){return x.qtd>0;});
+      return Object.assign({},g,{todos:its,sel:sel,v:sel.reduce(function(a,x){return a+x.valor;},0),oc:ocs[g.forn]||null});
+    });
+  },[P,ver,hub.data]);
+  if(hub.loading&&!P)return h('div',{className:'card'},'Carregando a proposta da semana…');
+  if(hub.err&&!P)return h('div',{className:'card'},h('b',null,'Não foi possível ler a proposta: '),hub.err);
+  if(!P)return h('div',{className:'card'},
+    h('h2',{style:{marginTop:0}},'Compras da semana'),
+    h('p',null,'Ainda não há proposta. Ela é gerada sozinha toda segunda às 6h; para gerar agora, use o botão.'),
+    h('button',{className:'btn btn-primary',disabled:gerando,onClick:gerar},gerando?'Gerando…':'Gerar a proposta agora'));
+  var R=P.resumo||{};
+  var tot=grupos.reduce(function(a,g){return a+(g.oc?0:g.v);},0);
+  var pend=grupos.filter(function(g){return !g.oc&&g.sel.length&&g.forn!=='Sem fornecedor';});
+  var semAtual=difDias(hojeISO(),semana)<7;
+  function criar(g){
+    if(g.forn==='Sem fornecedor'){showToast('⚠ Defina o fornecedor em Sugestões antes.');return;}
+    if(!g.sel.length)return;
+    if(!confirm('Criar OC em rascunho para '+g.forn+' com '+g.sel.length+' itens ('+fmtMi(g.v)+')?'))return;
+    var res=criarOCsFromSugestoes(g.sel.map(function(x){return {id:x.id,cod:x.cCod,produto:x.cDesc,un:x.un,fornecedor_nome:g.forn,sugestao_pedido:x.qtd,custo_unit:x.custoC,valor_pedido:x.valor};}),pedidos);
+    setPedidos(res.arr);
+    var n=Object.assign({},dec);n._oc=Object.assign({},n._oc||{});n._oc[g.forn]=res.novas.map(function(o){return o.id;}).join(', ');salvarDec(n);
+    store.audit('proposta_oc',{semana:semana,forn:g.forn,oc:n._oc[g.forn],itens:g.sel.length,valor:Math.round(g.v)});
+    showToast('✓ '+n._oc[g.forn]+' criada em rascunho (Pedidos)');
+  }
+  function pdf(g){
+    var c=cadN[norm(g.forn)]||{};
+    if(!pdfOCs([{forn:g.forn,itens:g.sel,oc:g.oc,cad:Object.assign({},c,{lead_time_dias:g.lead,lead_txt:g.leadTxt})}],40))showToast('⚠ Nada para imprimir.');
+  }
+  return h('div',null,
+    h('div',{className:'card'},
+      h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:12,flexWrap:'wrap'}},
+        h('div',null,
+          h('h2',{style:{margin:0}},'Compras da semana'),
+          h('div',{className:'mut',style:{fontSize:13,marginTop:4}},'Semana de '+fmtData(semana)+' · gerada '+new Date(P.gerado_em).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'})+' ('+(P.origem==='agendado'?'automática, segunda 6h':'manual')+')'+(semAtual?'':' · ⚠ proposta de outra semana'))),
+        h('button',{className:'btn btn-sm',disabled:gerando,onClick:gerar,title:'Roda o Comprador e o Revisor de novo com os dados de agora. As suas decisões desta semana ficam guardadas.'},gerando?'Gerando…':'↻ Gerar de novo agora')),
+      h('p',{style:{fontSize:13,margin:'10px 0'}},
+        h('b',null,'Comprador: '),'curva A para 40 dias, B para 30 dias, C só o que está zerado; conta o que está a caminho e o prazo de entrega de cada fornecedor. ',
+        h('b',null,'Revisor: '),'corta o que é não recomprar, sazonal, inativo ou tem lote vencendo; reduz o que geraria excesso (mais de 90 dias); avisa OC atrasada e pedido pequeno. ',
+        h('b',null,'Você decide: '),'mude a quantidade, recuse ou inclua uma linha cortada; depois crie a OC de cada fornecedor.'),
+      h('div',{style:{display:'flex',gap:8,flexWrap:'wrap'}},
+        [['Fornecedores',R.fornecedores],['Aprovadas',R.ok,'ok'],['Ajustadas',R.ajustada,'ajustada'],['Cortadas',R.cortada,'cortada'],['Pendentes',R.pendente,'pendente'],
+         ['Comprador sugeriu',fmtMi(R.valor_comprador)],['Depois do revisor',fmtMi(R.valor_revisado)],['A comprar (com as suas decisões)',fmtMi(tot)]].map(function(c,i){
+          return h('div',{key:i,className:'kpi-mini',style:{border:'1px solid var(--border)',borderRadius:8,padding:'6px 10px',minWidth:110}},
+            h('div',{style:{fontSize:11,color:c[2]?REV_COR[c[2]]:'var(--muted)'}},c[0]),h('div',{style:{fontWeight:700}},c[1]==null?'0':c[1]));})),
+      h('label',{style:{display:'inline-flex',gap:6,alignItems:'center',fontSize:13,marginTop:10,cursor:'pointer'}},
+        h('input',{type:'checkbox',checked:verCort,onChange:function(e){setVerCort(e.target.checked);}}),'Mostrar as linhas cortadas pelo revisor'),
+      pend.length?h('span',{className:'mut',style:{fontSize:13,marginLeft:12}},pend.length+' fornecedor(es) com OC a criar'):null),
+    grupos.map(function(g){
+      var lin=g.todos.filter(function(x){return verCort||x.rev.st!=='cortada'||x.qtd>0;});
+      if(!lin.length)return null;
+      var ab=aberto[g.forn]!==false;
+      return h('div',{key:g.forn,className:'card',style:{borderLeft:'4px solid '+(g.oc?'var(--green)':g.a0?'var(--red)':'#651D32')}},
+        h('div',{style:{display:'flex',justifyContent:'space-between',gap:10,flexWrap:'wrap',alignItems:'center',cursor:'pointer'},onClick:function(){var o=Object.assign({},aberto);o[g.forn]=!ab;setAberto(o);}},
+          h('div',null,
+            h('b',{style:{fontSize:15}},(ab?'▾ ':'▸ ')+g.forn),
+            h('div',{className:'mut',style:{fontSize:12,marginTop:2}},
+              'compra '+g.cadTxt+' · prazo '+g.leadTxt+' · entrega prevista '+fmtData(g.entrega)+' · '+g.sel.length+' de '+g.todos.length+' itens'+(g.a0?' · '+g.a0+' curva A zerada':'')),
+            g.rev&&g.rev.st==='segurar'?h('div',{style:{fontSize:12,color:'var(--amber)',marginTop:3}},'Revisor: '+g.rev.motivo):null),
+          h('div',{style:{display:'flex',gap:6,alignItems:'center'},onClick:function(e){e.stopPropagation();}},
+            h('b',null,fmtMi(g.v)),
+            g.oc?h('span',{className:'tag-pill',style:{color:'var(--green)',borderColor:'var(--green)',cursor:'pointer'},title:'Abrir em Pedidos',onClick:function(){setTab('pedidos');}},'OC '+g.oc):null,
+            h('button',{className:'btn btn-sm',onClick:function(){pdf(g);},disabled:!g.sel.length,title:'PDF do pedido para enviar ao fornecedor'},'PDF'),
+            g.oc?null:h('button',{className:'btn btn-sm btn-primary',onClick:function(){criar(g);},disabled:!g.sel.length||g.forn==='Sem fornecedor',title:'Cria a OC em rascunho em Pedidos com os itens aceitos'},'Criar OC'))),
+        ab?h('div',{style:{overflowX:'auto',marginTop:8}},
+          h('table',{className:'tbl',style:{fontSize:12,width:'100%'}},
+            h('thead',null,h('tr',null,['Produto','Estoque','A caminho','Comprador','Revisor','Comprar','Valor',''].map(function(t,i){return h('th',{key:i,style:{textAlign:i>0&&i<4||i===5||i===6?'right':'left'}},t);}))),
+            h('tbody',null,lin.map(function(x){
+              var rec=x.dec&&x.dec.st==='rec',ed=x.dec&&x.dec.qtd!=null;
+              return h('tr',{key:x.cod,style:{opacity:x.qtd>0?1:.55}},
+                h('td',null,h('div',null,h('b',null,x.cCod),' ',h(CurvaTag,{c:x.curva})),h('div',{style:{maxWidth:330}},x.cDesc)),
+                h('td',{style:{textAlign:'right'},title:'cobertura com o que está a caminho'},fmtN(x.est),h('div',{className:'mut'},x.cob+'d')),
+                h('td',{style:{textAlign:'right'}},x.emOc?fmtN(x.emOc):'—'),
+                h('td',{style:{textAlign:'right'},title:x.motivo},h('b',null,fmtN(x.qtdComp)),' '+x.un,h('div',{className:'mut',style:{maxWidth:200,marginLeft:'auto'}},x.gatilho)),
+                h('td',{style:{maxWidth:280}},h('span',{className:'tag-pill',style:{color:REV_COR[x.rev.st],borderColor:REV_COR[x.rev.st]}},REV_L[x.rev.st]+(x.rev.st==='ajustada'?' → '+x.rev.qtd:'')),
+                  h('div',{className:'mut',style:{marginTop:3}},x.rev.motivos.join(' '))),
+                h('td',{style:{textAlign:'right'}},
+                  h('input',{type:'number',min:0,value:x.qtd,disabled:!!g.oc,style:{width:64,textAlign:'right',fontWeight:ed||rec?700:400},title:'Quantidade em '+x.un+' ('+x.fator+' un). Cobertura depois: '+(x.cobFinal==null?'—':x.cobFinal+' dias'),
+                    onChange:function(e){var v=Math.max(0,Math.round(Number(e.target.value)||0));setLinha(x.cod,v===x.rev.qtd?null:{qtd:v});}}),
+                  h('div',{className:'mut'},x.cobFinal==null?'':x.cobFinal+'d depois')),
+                h('td',{style:{textAlign:'right'}},x.valor?fmtMi(x.valor):'—'),
+                h('td',{style:{whiteSpace:'nowrap'}},g.oc?null:
+                  rec||ed?h('button',{className:'btn btn-sm',title:'Voltar à sugestão do revisor',onClick:function(){setLinha(x.cod,null);}},'↺')
+                  :x.rev.qtd>0?h('button',{className:'btn btn-sm',title:'Recusar esta linha',onClick:function(){setLinha(x.cod,{st:'rec'});}},'Recusar')
+                  :h('button',{className:'btn btn-sm',title:'Incluir com a quantidade do Comprador',onClick:function(){setLinha(x.cod,{qtd:x.qtdComp||1});}},'Incluir')));
+            })))):null);
+    }));
+}
+
 // OCs sugeridas para o que está em ruptura, por fornecedor
 function ocRupCalc(base,ajustes,dias,modo,comSaz,leadDe){
   var aj={};Object.keys(ajustes||{}).forEach(function(k){if(ajustes[k]&&ajustes[k].forn)aj[k]={forn:ajustes[k].forn};});
@@ -3876,7 +4002,7 @@ function qtdLote(l,q,qu){return l.fator>1?(q>=1?fmtN(q)+' emb. ('+fmtN(qu!=null?
 function quemCurto(e){return String(e||'').split('@')[0].split('.')[0].replace(/^./,function(c){return c.toUpperCase();});}
 
 function AgendaHub({pedidos,setTab,abrirOCs,showToast}){
-  var vHub=useHub('validade'),sHub=useHub('sugestao'),iHub=useHub('importados'),pHub=useHub('pedidos');
+  var vHub=useHub('validade'),sHub=useHub('sugestao'),iHub=useHub('importados'),pHub=useHub('pedidos'),prHub=useHub('proposta');
   var [ag,setAgSt]=useState(agGet);
   var [modal,setModal]=useState(null);
   var [abertos,setAbertos]=useState({});
@@ -3923,6 +4049,14 @@ function AgendaHub({pedidos,setTab,abrirOCs,showToast}){
         rt.push({id:inid,tipo:'link',ir:'ruptura',pre:'inat',prio:0.5,txt:'Decidir: volta ou sai do mix ('+inat.length+' nacionais inativos zerados)',det:'última venda há mais de 45 dias ou até 3 pedidos em 90 dias · marque "não recomprar" ou peça a OC · venda 90d '+fmtMi(inat.reduce(function(a,x){return a+(+x.v90||0);},0)),cor:'var(--muted)',feito:ag.feito[inid]});}
       if(r.imp.semCam){var iid='imp:'+hoje;rt.push({id:iid,tipo:'link',ir:'importacao',txt:'Revisar o plano de importação',det:r.imp.semCam+' importados em ruptura sem nada a caminho',cor:'var(--amber)',feito:ag.feito[iid]});}
     }
+    var PR=prHub.data&&prHub.data.atual;
+    if(PR&&difDias(hoje,PR.semana)<7){
+      var dS=(semDecAll()[PR.semana])||{},ocS=dS._oc||{};
+      var gS=(PR.grupos||[]).filter(function(g){return g.forn!=='Sem fornecedor'&&!ocS[g.forn]&&g.itens.some(function(l){return semFinal(l,dS)>0;});});
+      var sid='sem:'+PR.semana;
+      if(gS.length)rt.unshift({id:sid,tipo:'link',ir:'semana',prio:0,txt:'Revisar as compras da semana ('+gS.length+' fornecedor'+(gS.length>1?'es':'')+')',
+        det:'proposta do Comprador conferida pelo Revisor · '+fmtMi(gS.reduce(function(a,g){return a+g.itens.reduce(function(b,l){return b+semFinal(l,dS)*l.custoC;},0);},0))+' a decidir',cor:'#651D32',feito:ag.feito[sid]});
+    }
     S.push({k:'rup',t:'Ruptura — OCs do dia',sub:'Uma tarefa por fornecedor com itens em ruptura. Criar a OC marca a tarefa como feita.',itens:rt,carregando:!sHub.data});
 
     // 3) Pedidos em aberto
@@ -3948,7 +4082,7 @@ function AgendaHub({pedidos,setTab,abrirOCs,showToast}){
       var sec=S.filter(function(x){return x.k===(m.cat||'man');})[0]||S[S.length-1];
       sec.itens.push({id:id,tipo:'manual',m:m,txt:m.txt,det:(sec.k!=='man'?'lembrete · ':'')+recTxt(m),cor:'var(--ink)',feito:ag.feito[id]});});
     return S;
-  },[vHub.data,sHub.data,iHub.data,pHub.data,pedidos,ag,hoje,sv]);
+  },[vHub.data,sHub.data,iHub.data,pHub.data,prHub.data,pedidos,ag,hoje,sv]);
 
   // Próximos 7 dias: lotes que mudam de faixa e entregas agendadas
   var prox=useMemo(function(){
@@ -4176,6 +4310,7 @@ function App(){
       h(SideNav,{tab:tab,setTab:irPara,badges:badges,mini:mini,setMini:setMini}),
       h('div',{className:'shell-main',key:tab},
       tab==='agenda'?       h(AgendaHub,{pedidos:pedidos,setTab:irPara,showToast:showToast,abrirOCs:function(f){setOcFoco({forn:f,t:Date.now()});setTab('ocsrup');}}):
+      tab==='semana'?       h(ComprasSemanaHub,{pedidos:pedidos,setPedidos:setPedidos,setTab:irPara,showToast:showToast,fornecedores:fornecedores}):
       tab==='ocsrup'?       h(OCsRupturaHub,{foco:ocFoco,pedidos:pedidos,setPedidos:setPedidos,setTab:irPara,showToast:showToast,fornecedores:fornecedores}):
       tab==='painel'?       h('div',null,painel,h(AnalisesPainel,{setTab:setTab,onFornecedor:abrirForn})):
       tab==='sugestoes'?    h(SugestoesHub,{foco:sugFoco,pedidos:pedidos,setPedidos:setPedidos,setTab:setTab,showToast:showToast,fornecedores:fornecedores}):

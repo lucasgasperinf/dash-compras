@@ -5,3 +5,7 @@
 [functions]
   directory = "netlify/functions"
   node_bundler = "esbuild"
+
+# Compras da semana: agentes Comprador + Revisor, toda segunda às 6h de Brasília (09:00 UTC)
+[functions."proposta-semanal"]
+  schedule = "0 9 * * 1"
