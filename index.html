@@ -3675,8 +3675,8 @@ function ComprasSemanaHub({pedidos,setPedidos,setTab,showToast,fornecedores}){
           return h('div',{key:i,className:'kpi-mini',style:{border:'1px solid var(--border)',borderRadius:8,padding:'6px 10px',minWidth:110}},
             h('div',{style:{fontSize:11,color:c[2]?REV_COR[c[2]]:'var(--muted)'}},c[0]),h('div',{style:{fontWeight:700}},c[1]==null?'0':c[1]));})),
       h('label',{style:{display:'inline-flex',gap:6,alignItems:'center',fontSize:13,marginTop:10,cursor:'pointer'}},
-        h('input',{type:'checkbox',checked:verCort,onChange:function(e){setVerCort(e.target.checked);}}),'Mostrar as linhas cortadas pelo revisor'),
-      pend.length?h('span',{className:'mut',style:{fontSize:13,marginLeft:12}},pend.length+' fornecedor(es) com OC a criar'):null),
+        h('input',{type:'checkbox',checked:verCort,style:{width:'auto',margin:0},onChange:function(e){setVerCort(e.target.checked);}}),h('span',null,'Mostrar as linhas cortadas pelo revisor')),
+      pend.length?h('div',{className:'mut',style:{fontSize:13,marginTop:6}},pend.length+' fornecedor(es) com OC a criar'):null),
     grupos.map(function(g){
       var lin=g.todos.filter(function(x){return verCort||x.rev.st!=='cortada'||x.qtd>0;});
       if(!lin.length)return null;
